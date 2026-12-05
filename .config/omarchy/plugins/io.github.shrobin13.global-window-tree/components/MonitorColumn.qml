@@ -1,5 +1,6 @@
 import QtQuick
 import qs.Commons
+import qs.Commons as Commons
 
 Item {
   id: colRoot
@@ -17,9 +18,9 @@ Item {
 
   readonly property bool isCurrentMonitor: colRoot.cursorRow && colRoot.cursorRow.monitor === (colRoot.rootData ? colRoot.rootData.monitor : "")
   readonly property color monitorAccent: {
-    if (monitorIndex === 0) return Color.accent
+    if (monitorIndex === 0) return Commons.Color.accent
     // Rotate hue by ~160 degrees (0.45 in 0..1 scale) for monitor 1+
-    var c = Color.accent
+    var c = Commons.Color.accent
     var h = (c.hsvHue + 0.45 * monitorIndex) % 1.0
     return Qt.hsva(h, Math.min(1.0, c.hsvSaturation * 1.05), c.hsvValue, 1.0)
   }
@@ -78,7 +79,7 @@ Item {
         font.pixelSize: Math.max(16, Style.font.heading)
         font.weight: Font.Bold
         font.family: Style.font.family
-        color: isCurrentMonitor ? Color.foreground : Qt.rgba(Color.foreground.r, Color.foreground.g, Color.foreground.b, 0.9)
+        color: isCurrentMonitor ? Commons.Color.foreground : Qt.rgba(Commons.Color.foreground.r, Commons.Color.foreground.g, Commons.Color.foreground.b, 0.9)
         anchors.verticalCenter: parent.verticalCenter
       }
 
@@ -102,7 +103,7 @@ Item {
           font.family: Style.font.family
           color: isCurrentMonitor
             ? colRoot.monitorAccent
-            : Qt.rgba(Color.foreground.r, Color.foreground.g, Color.foreground.b, 0.75)
+            : Qt.rgba(Commons.Color.foreground.r, Commons.Color.foreground.g, Commons.Color.foreground.b, 0.75)
         }
       }
     }
@@ -124,7 +125,7 @@ Item {
       font.pixelSize: Math.max(12, Style.font.bodySmall)
       font.weight: Font.Normal
       font.family: Style.font.family
-      color: Qt.rgba(Color.foreground.r, Color.foreground.g, Color.foreground.b, 0.75)
+      color: Qt.rgba(Commons.Color.foreground.r, Commons.Color.foreground.g, Commons.Color.foreground.b, 0.75)
     }
 
     // Spine connector line directly under the monitor header

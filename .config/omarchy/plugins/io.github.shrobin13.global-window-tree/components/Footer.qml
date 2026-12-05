@@ -1,5 +1,6 @@
 import QtQuick
 import qs.Commons
+import qs.Commons as Commons
 
 Item {
   id: footerRoot
@@ -54,7 +55,7 @@ Item {
           font.pixelSize: Math.max(12, Style.font.bodySmall)
           font.weight: Font.DemiBold
           font.family: Style.font.family
-          color: Color.foreground
+          color: Commons.Color.foreground
         }
       }
 
@@ -64,7 +65,7 @@ Item {
         font.pixelSize: Math.max(12, Style.font.bodySmall)
         font.weight: Font.Normal
         font.family: Style.font.family
-        color: Qt.rgba(Color.foreground.r, Color.foreground.g, Color.foreground.b, 0.8)
+        color: Qt.rgba(Commons.Color.foreground.r, Commons.Color.foreground.g, Commons.Color.foreground.b, 0.8)
         anchors.verticalCenter: parent.verticalCenter
       }
     }
@@ -90,6 +91,6 @@ Item {
       : (footerRoot.totalWindows + " windows · " + footerRoot.totalMonitors + " monitors")
     font.pixelSize: Math.max(12, Style.font.bodySmall)
     font.family: Style.font.family
-    color: Qt.rgba(Color.foreground.r, Color.foreground.g, Color.foreground.b, 0.8)
+    color: Qt.rgba(Commons.Color.foreground.r, Commons.Color.foreground.g, Commons.Color.foreground.b, 0.8)
   }
 }

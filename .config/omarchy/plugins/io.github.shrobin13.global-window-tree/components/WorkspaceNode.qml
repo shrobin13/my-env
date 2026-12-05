@@ -1,12 +1,13 @@
 import QtQuick
 import qs.Commons
+import qs.Commons as Commons
 
 Item {
   id: wsNodeRoot
 
   property var workspaceData: null
   property string monitorName: ""
-  property color monitorAccent: Color.accent
+  property color monitorAccent: Commons.Color.accent
   property bool isFolded: false
   property bool isFlashed: false
   property bool isSelected: false
@@ -112,8 +113,8 @@ Item {
           font.weight: Font.Bold
           font.family: Style.font.family
           color: wsNodeRoot.hasWindows
-            ? Color.foreground
-            : Qt.rgba(Color.foreground.r, Color.foreground.g, Color.foreground.b, 0.65)
+            ? Commons.Color.foreground
+            : Qt.rgba(Commons.Color.foreground.r, Commons.Color.foreground.g, Commons.Color.foreground.b, 0.65)
         }
       }
 
@@ -125,8 +126,8 @@ Item {
         font.weight: Font.Medium
         font.family: Style.font.family
         color: wsNodeRoot.hasWindows
-          ? Qt.rgba(Color.foreground.r, Color.foreground.g, Color.foreground.b, 0.85)
-          : Qt.rgba(Color.foreground.r, Color.foreground.g, Color.foreground.b, 0.55)
+          ? Qt.rgba(Commons.Color.foreground.r, Commons.Color.foreground.g, Commons.Color.foreground.b, 0.85)
+          : Qt.rgba(Commons.Color.foreground.r, Commons.Color.foreground.g, Commons.Color.foreground.b, 0.55)
         elide: Text.ElideRight
         anchors.verticalCenter: parent.verticalCenter
         width: parent.width - 22 - 9 - 30 - 40 - (chevron.visible ? 18 : 0)
@@ -139,7 +140,7 @@ Item {
         font.pixelSize: Math.max(12, Style.font.bodySmall)
         font.weight: Font.DemiBold
         font.family: Style.font.family
-        color: Qt.rgba(Color.foreground.r, Color.foreground.g, Color.foreground.b, 0.75)
+        color: Qt.rgba(Commons.Color.foreground.r, Commons.Color.foreground.g, Commons.Color.foreground.b, 0.75)
         anchors.verticalCenter: parent.verticalCenter
       }
 
@@ -154,7 +155,7 @@ Item {
         onPaint: {
           var ctx = getContext("2d")
           ctx.reset()
-          ctx.strokeStyle = Qt.rgba(Color.foreground.r, Color.foreground.g, Color.foreground.b, 0.75)
+          ctx.strokeStyle = Qt.rgba(Commons.Color.foreground.r, Commons.Color.foreground.g, Commons.Color.foreground.b, 0.75)
           ctx.lineWidth = 1.4
           ctx.lineCap = "round"
           ctx.lineJoin = "round"

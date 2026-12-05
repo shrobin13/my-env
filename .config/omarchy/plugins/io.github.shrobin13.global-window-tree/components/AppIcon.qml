@@ -1,11 +1,12 @@
 import QtQuick
 import Quickshell
 import qs.Commons
+import qs.Commons as Commons
 
 Item {
   id: iconRoot
   property string appClass: ""
-  property color accentColor: Color.accent
+  property color accentColor: Commons.Color.accent
   width: 16
   height: 16
 

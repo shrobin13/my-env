@@ -1,11 +1,12 @@
 import QtQuick
 import qs.Commons
+import qs.Commons as Commons
 
 Item {
   id: windowRowRoot
 
   property var windowData: null
-  property color monitorAccent: Color.accent
+  property color monitorAccent: Commons.Color.accent
   property bool isSelected: false
   property bool isMatched: true
   property bool isSearching: false
@@ -71,8 +72,8 @@ Item {
         textFormat: Text.PlainText
         text: windowData ? windowData.class : ""
         color: isSelected
-          ? Color.foreground
-          : Qt.rgba(Color.foreground.r, Color.foreground.g, Color.foreground.b, 0.95)
+          ? Commons.Color.foreground
+          : Qt.rgba(Commons.Color.foreground.r, Commons.Color.foreground.g, Commons.Color.foreground.b, 0.95)
         font.pixelSize: Math.max(12, Style.font.bodySmall)
         font.weight: Font.DemiBold
         font.family: Style.font.family
@@ -85,8 +86,8 @@ Item {
         text: windowData ? windowData.title : ""
         textFormat: Text.PlainText
         color: isSelected
-          ? Color.foreground
-          : Qt.rgba(Color.foreground.r, Color.foreground.g, Color.foreground.b, 0.85)
+          ? Commons.Color.foreground
+          : Qt.rgba(Commons.Color.foreground.r, Commons.Color.foreground.g, Commons.Color.foreground.b, 0.85)
         font.pixelSize: Math.max(13, Style.font.body)
         font.weight: Font.Normal
         font.family: Style.font.family

@@ -507,12 +507,12 @@ Item {
       radius: 24
 
       color: root.highContrast
-        ? Color.background
-        : Qt.rgba(Color.background.r * 0.9 + 0.05, Color.background.g * 0.9 + 0.05, Color.background.b * 0.9 + 0.08, 0.86)
+        ? Commons.Color.background
+        : Qt.rgba(Commons.Color.background.r * 0.9 + 0.05, Commons.Color.background.g * 0.9 + 0.05, Commons.Color.background.b * 0.9 + 0.08, 0.86)
 
       border.width: 1
       border.color: root.highContrast
-        ? Color.foreground
+        ? Commons.Color.foreground
         : Qt.rgba(255, 255, 255, 0.08)
 
       opacity: root.opened ? 1 : 0
@@ -545,7 +545,7 @@ Item {
           id: searchBar
           searchMode: root.searchMode
           searchText: root.searchText
-          accentColor: Color.accent
+          accentColor: Commons.Color.accent
           matchCount: {
             if (!root.treeState || !root.treeState.rows) return 0
             return root.treeState.rows.filter(function(r) { return r.kind === "window" && r.matched }).length
