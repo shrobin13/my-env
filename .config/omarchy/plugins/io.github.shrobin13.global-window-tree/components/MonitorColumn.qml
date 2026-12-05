@@ -94,6 +94,7 @@ Item {
 
         Text {
           id: shortcutText
+          textFormat: Text.PlainText
           anchors.centerIn: parent
           text: colRoot.monitorIndex === 0 ? "Ctrl+h" : "Ctrl+l"
           font.pixelSize: Math.max(11, Style.font.caption)
@@ -151,7 +152,7 @@ Item {
     boundsBehavior: Flickable.StopAtBounds
 
     Behavior on contentY {
-      NumberAnimation { duration: 120; easing.type: Easing.OutCubic }
+      NumberAnimation { duration: Style.duration(120); easing.type: Easing.OutCubic }
     }
 
     Item {

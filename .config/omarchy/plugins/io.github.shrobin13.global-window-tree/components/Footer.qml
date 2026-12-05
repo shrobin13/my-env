@@ -48,6 +48,7 @@ Item {
 
         Text {
           id: keyLabel
+          textFormat: Text.PlainText
           anchors.centerIn: parent
           text: keyText
           font.pixelSize: Math.max(12, Style.font.bodySmall)
@@ -58,6 +59,7 @@ Item {
       }
 
       Text {
+        textFormat: Text.PlainText
         text: labelText
         font.pixelSize: Math.max(12, Style.font.bodySmall)
         font.weight: Font.Normal
@@ -79,6 +81,7 @@ Item {
 
   // Summary on right
   Text {
+    textFormat: Text.PlainText
     anchors.right: parent.right
     anchors.verticalCenter: parent.verticalCenter
     anchors.verticalCenterOffset: 4

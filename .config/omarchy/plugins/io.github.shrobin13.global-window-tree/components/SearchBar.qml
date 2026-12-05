@@ -91,6 +91,7 @@ Rectangle {
       width: parent.width - searchIcon.width - 24 - escBadge.width - (matchBadge.visible ? matchBadge.width + 12 : 0) - 24
 
       Text {
+        textFormat: Text.PlainText
         anchors.verticalCenter: parent.verticalCenter
         visible: !searchBarRoot.searchMode && searchBarRoot.searchText.length === 0
         text: "filter windows"
@@ -100,6 +101,7 @@ Rectangle {
       }
 
       Text {
+        textFormat: Text.PlainText
         anchors.verticalCenter: parent.verticalCenter
         visible: !searchBarRoot.searchMode && searchBarRoot.searchText.length > 0
         text: searchBarRoot.searchText
@@ -154,6 +156,7 @@ Rectangle {
 
       Text {
         id: matchCountText
+        textFormat: Text.PlainText
         anchors.verticalCenter: parent.verticalCenter
         text: searchBarRoot.matchCount === 1 ? "1 match" : (searchBarRoot.matchCount + " matches")
         color: Qt.rgba(Color.foreground.r, Color.foreground.g, Color.foreground.b, 0.8)
@@ -173,6 +176,7 @@ Rectangle {
 
       Text {
         id: escText
+        textFormat: Text.PlainText
         anchors.centerIn: parent
         text: "esc"
         font.pixelSize: Math.max(11, Style.font.caption)

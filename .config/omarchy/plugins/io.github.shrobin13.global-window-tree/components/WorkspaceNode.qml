@@ -26,7 +26,7 @@ Item {
 
   opacity: (!isSearching || isMatched) ? (hasWindows ? 1.0 : 0.45) : 0.18
   Behavior on opacity {
-    NumberAnimation { duration: 80 }
+    NumberAnimation { duration: Style.duration(80); easing.type: Easing.OutCubic }
   }
 
   // Branch elbow from monitor spine to workspace header
@@ -105,6 +105,7 @@ Item {
           : Qt.rgba(255, 255, 255, 0.2)
 
         Text {
+          textFormat: Text.PlainText
           anchors.centerIn: parent
           text: wsNodeRoot.workspaceData ? String(wsNodeRoot.workspaceData.number) : ""
           font.pixelSize: Math.max(12, Style.font.body)
@@ -133,6 +134,7 @@ Item {
 
       // Window count badge
       Text {
+        textFormat: Text.PlainText
         text: String(wsNodeRoot.windowCount)
         font.pixelSize: Math.max(12, Style.font.bodySmall)
         font.weight: Font.DemiBold
@@ -185,7 +187,7 @@ Item {
       color: "white"
       opacity: wsNodeRoot.isFlashed ? 0.12 : 0.0
       Behavior on opacity {
-        NumberAnimation { duration: 180; easing.type: Easing.OutCubic }
+        NumberAnimation { duration: Style.duration(180); easing.type: Easing.OutCubic }
       }
     }
 

@@ -626,6 +626,7 @@ PanelWindow {
             Keys.onSpacePressed: panelWindow.prevMonth()
 
             Text {
+              textFormat: Text.PlainText
               anchors.centerIn: parent
               font.family: panelWindow.fontFamily
               font.pixelSize: 18
@@ -657,6 +658,7 @@ PanelWindow {
             Keys.onSpacePressed: panelWindow.goToToday()
 
             Text {
+              textFormat: Text.PlainText
               anchors.centerIn: parent
               font.family: panelWindow.fontFamily
               font.pixelSize: 13
@@ -688,6 +690,7 @@ PanelWindow {
             Keys.onSpacePressed: panelWindow.nextMonth()
 
             Text {
+              textFormat: Text.PlainText
               anchors.centerIn: parent
               font.family: panelWindow.fontFamily
               font.pixelSize: 18
@@ -717,6 +720,7 @@ PanelWindow {
             border.color: (activeFocus || syncMa.containsMouse) ? panelWindow.colorBorderAccent : panelWindow.colorButtonBorder
 
             Text {
+              textFormat: Text.PlainText
               anchors.centerIn: parent
               font.family: panelWindow.fontFamily
               font.pixelSize: 15
@@ -747,6 +751,7 @@ PanelWindow {
             Keys.onReturnPressed: panelWindow.rightMode === "settings" ? panelWindow.cancelSubMode() : panelWindow.openSettingsView()
 
             Text {
+              textFormat: Text.PlainText
               anchors.centerIn: parent
               font.family: panelWindow.fontFamily
               font.pixelSize: 15
@@ -888,6 +893,7 @@ PanelWindow {
                     color: panelWindow.colorBorderNormal
                   }
                   Text {
+                    textFormat: Text.PlainText
                     anchors.centerIn: parent
                     font.family: panelWindow.fontFamily
                     font.pixelSize: 11
@@ -904,6 +910,7 @@ PanelWindow {
                     width: 62
                     height: 24
                     Text {
+                      textFormat: Text.PlainText
                       anchors.centerIn: parent
                       font.family: panelWindow.fontFamily
                       font.pixelSize: 11
@@ -936,6 +943,7 @@ PanelWindow {
                       color: panelWindow.colorBorderNormal
                     }
                     Text {
+                      textFormat: Text.PlainText
                       anchors.centerIn: parent
                       font.family: panelWindow.fontFamily
                       font.pixelSize: 12
@@ -1073,6 +1081,7 @@ PanelWindow {
                   border.color: panelWindow.colorButtonBorder
 
                   Text {
+                    textFormat: Text.PlainText
                     anchors.centerIn: parent
                     font.family: panelWindow.fontFamily
                     font.pixelSize: 12
@@ -1146,6 +1155,7 @@ PanelWindow {
                       color: selDelMa.containsMouse ? panelWindow.colorSurfaceHover : "transparent"
 
                       Text {
+                        textFormat: Text.PlainText
                         anchors.centerIn: parent
                         font.family: panelWindow.fontFamily
                         font.pixelSize: 12
@@ -1190,6 +1200,7 @@ PanelWindow {
                   border.color: panelWindow.colorButtonBorder
 
                   Text {
+                    textFormat: Text.PlainText
                     anchors.centerIn: parent
                     font.family: panelWindow.fontFamily
                     font.pixelSize: 12
@@ -1263,6 +1274,7 @@ PanelWindow {
                       color: todayDelMa.containsMouse ? panelWindow.colorSurfaceHover : "transparent"
 
                       Text {
+                        textFormat: Text.PlainText
                         anchors.centerIn: parent
                         font.family: panelWindow.fontFamily
                         font.pixelSize: 12
@@ -1302,6 +1314,7 @@ PanelWindow {
                   border.color: panelWindow.colorButtonBorder
 
                   Text {
+                    textFormat: Text.PlainText
                     anchors.centerIn: parent
                     font.family: panelWindow.fontFamily
                     font.pixelSize: 12
@@ -1375,6 +1388,7 @@ PanelWindow {
                       color: tomDelMa.containsMouse ? panelWindow.colorSurfaceHover : "transparent"
 
                       Text {
+                        textFormat: Text.PlainText
                         anchors.centerIn: parent
                         font.family: panelWindow.fontFamily
                         font.pixelSize: 12
@@ -1403,6 +1417,7 @@ PanelWindow {
                   border.color: panelWindow.colorBorderNormal
 
                   Text {
+                    textFormat: Text.PlainText
                     anchors.centerIn: parent
                     font.family: panelWindow.fontFamily
                     font.pixelSize: 11
@@ -1467,6 +1482,7 @@ PanelWindow {
                 Keys.onEscapePressed: panelWindow.cancelSubMode()
 
                 Text {
+                  textFormat: Text.PlainText
                   anchors.fill: parent
                   verticalAlignment: Text.AlignVCenter
                   visible: !titleInput.text
@@ -1507,6 +1523,7 @@ PanelWindow {
                   Keys.onEscapePressed: panelWindow.cancelSubMode()
 
                   Text {
+                    textFormat: Text.PlainText
                     anchors.fill: parent
                     verticalAlignment: Text.AlignVCenter
                     visible: !startInput.text
@@ -1542,6 +1559,7 @@ PanelWindow {
                   Keys.onEscapePressed: panelWindow.cancelSubMode()
 
                   Text {
+                    textFormat: Text.PlainText
                     anchors.fill: parent
                     verticalAlignment: Text.AlignVCenter
                     visible: !endInput.text
@@ -1577,6 +1595,7 @@ PanelWindow {
                 border.color: panelWindow.colorBorderAccent
 
                 Text {
+                  textFormat: Text.PlainText
                   anchors.centerIn: parent
                   font.family: panelWindow.fontFamily
                   font.pixelSize: 12
@@ -1602,6 +1621,7 @@ PanelWindow {
                 border.color: panelWindow.colorButtonBorder
 
                 Text {
+                  textFormat: Text.PlainText
                   anchors.centerIn: parent
                   font.family: panelWindow.fontFamily
                   font.pixelSize: 12
@@ -1628,6 +1648,7 @@ PanelWindow {
               border.color: panelWindow.colorButtonBorder
 
               Text {
+                textFormat: Text.PlainText
                 anchors.centerIn: parent
                 font.family: panelWindow.fontFamily
                 font.pixelSize: 11
@@ -1701,6 +1722,7 @@ PanelWindow {
                 Keys.onEscapePressed: panelWindow.cancelSubMode()
 
                 Text {
+                  textFormat: Text.PlainText
                   anchors.fill: parent
                   verticalAlignment: Text.AlignVCenter
                   visible: !googleUrlInput.text
@@ -1725,6 +1747,7 @@ PanelWindow {
                 border.color: panelWindow.colorBorderAccent
 
                 Text {
+                  textFormat: Text.PlainText
                   anchors.centerIn: parent
                   font.family: panelWindow.fontFamily
                   font.pixelSize: 12
@@ -1750,6 +1773,7 @@ PanelWindow {
                 border.color: panelWindow.colorButtonBorder
 
                 Text {
+                  textFormat: Text.PlainText
                   anchors.centerIn: parent
                   font.family: panelWindow.fontFamily
                   font.pixelSize: 11
@@ -1777,6 +1801,7 @@ PanelWindow {
                 border.color: panelWindow.colorButtonBorder
 
                 Text {
+                  textFormat: Text.PlainText
                   anchors.centerIn: parent
                   font.family: panelWindow.fontFamily
                   font.pixelSize: 11
@@ -1825,6 +1850,7 @@ PanelWindow {
               Keys.onSpacePressed: panelWindow.openNewEventForm()
 
               Text {
+                textFormat: Text.PlainText
                 anchors.centerIn: parent
                 font.family: panelWindow.fontFamily
                 font.pixelSize: 12
@@ -1858,6 +1884,7 @@ PanelWindow {
               Keys.onSpacePressed: panelWindow.startOrResetTimer()
 
               Text {
+                textFormat: Text.PlainText
                 anchors.centerIn: parent
                 font.family: panelWindow.fontFamily
                 font.pixelSize: 12
@@ -1888,6 +1915,7 @@ PanelWindow {
               Keys.onSpacePressed: panelWindow.toggleFocus()
 
               Text {
+                textFormat: Text.PlainText
                 anchors.centerIn: parent
                 font.family: panelWindow.fontFamily
                 font.pixelSize: 12
@@ -1925,9 +1953,9 @@ PanelWindow {
           Rectangle {
             width: 28; height: 18; radius: 2; color: panelWindow.colorSurface
             border.width: 1; border.color: panelWindow.colorButtonBorder
-            Text { anchors.centerIn: parent; font.family: panelWindow.fontFamily; font.pixelSize: 10; color: panelWindow.colorDimText; text: "←/→" }
+            Text { textFormat: Text.PlainText; anchors.centerIn: parent; font.family: panelWindow.fontFamily; font.pixelSize: 10; color: panelWindow.colorDimText; text: "←/→" }
           }
-          Text { font.family: panelWindow.fontFamily; font.pixelSize: 11; color: panelWindow.colorDimText; text: "month" }
+          Text { textFormat: Text.PlainText; font.family: panelWindow.fontFamily; font.pixelSize: 11; color: panelWindow.colorDimText; text: "month" }
         }
 
         RowLayout {
@@ -1935,9 +1963,9 @@ PanelWindow {
           Rectangle {
             width: 20; height: 18; radius: 2; color: panelWindow.colorSurface
             border.width: 1; border.color: panelWindow.colorButtonBorder
-            Text { anchors.centerIn: parent; font.family: panelWindow.fontFamily; font.pixelSize: 10; color: panelWindow.colorDimText; text: "T" }
+            Text { textFormat: Text.PlainText; anchors.centerIn: parent; font.family: panelWindow.fontFamily; font.pixelSize: 10; color: panelWindow.colorDimText; text: "T" }
           }
-          Text { font.family: panelWindow.fontFamily; font.pixelSize: 11; color: panelWindow.colorDimText; text: "today" }
+          Text { textFormat: Text.PlainText; font.family: panelWindow.fontFamily; font.pixelSize: 11; color: panelWindow.colorDimText; text: "today" }
         }
 
         RowLayout {
@@ -1945,9 +1973,9 @@ PanelWindow {
           Rectangle {
             width: 20; height: 18; radius: 2; color: panelWindow.colorSurface
             border.width: 1; border.color: panelWindow.colorButtonBorder
-            Text { anchors.centerIn: parent; font.family: panelWindow.fontFamily; font.pixelSize: 10; color: panelWindow.colorDimText; text: "N" }
+            Text { textFormat: Text.PlainText; anchors.centerIn: parent; font.family: panelWindow.fontFamily; font.pixelSize: 10; color: panelWindow.colorDimText; text: "N" }
           }
-          Text { font.family: panelWindow.fontFamily; font.pixelSize: 11; color: panelWindow.colorDimText; text: "new event" }
+          Text { textFormat: Text.PlainText; font.family: panelWindow.fontFamily; font.pixelSize: 11; color: panelWindow.colorDimText; text: "new event" }
         }
 
         Item { Layout.fillWidth: true }
@@ -1957,9 +1985,9 @@ PanelWindow {
           Rectangle {
             width: 32; height: 18; radius: 2; color: panelWindow.colorSurface
             border.width: 1; border.color: panelWindow.colorButtonBorder
-            Text { anchors.centerIn: parent; font.family: panelWindow.fontFamily; font.pixelSize: 10; color: panelWindow.colorDimText; text: "Esc" }
+            Text { textFormat: Text.PlainText; anchors.centerIn: parent; font.family: panelWindow.fontFamily; font.pixelSize: 10; color: panelWindow.colorDimText; text: "Esc" }
           }
-          Text { font.family: panelWindow.fontFamily; font.pixelSize: 11; color: panelWindow.colorDimText; text: "close" }
+          Text { textFormat: Text.PlainText; font.family: panelWindow.fontFamily; font.pixelSize: 11; color: panelWindow.colorDimText; text: "close" }
         }
       }
     }

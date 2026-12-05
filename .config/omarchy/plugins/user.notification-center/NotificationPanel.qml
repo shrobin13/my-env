@@ -290,8 +290,7 @@ Item {
   }
 
   function runQuickManage(action) {
-    var script = Quickshell.env("HOME") + "/.config/omarchy/plugins/user.notification-center/manage.py"
-    Quickshell.execDetached(["python3", script, action])
+    Quickshell.execDetached(["python3", panelRoot.manageScript, action])
   }
 
   // ---------------------------------------------------------------------------
@@ -378,8 +377,7 @@ Item {
     var appHint = String(p.desktopEntry || p.identity || "").trim()
     var titleHint = String(p.trackTitle || "").trim()
     if (appHint || titleHint) {
-      var script = Quickshell.env("HOME") + "/.config/omarchy/plugins/user.notification-center/manage.py"
-      Quickshell.execDetached(["python3", script, "focus-app", "--", appHint, titleHint])
+      Quickshell.execDetached(["python3", panelRoot.manageScript, "focus-app", "--", appHint, titleHint])
     }
     panelRoot.closeRequested()
   }
@@ -422,6 +420,7 @@ Item {
   // ---------------------------------------------------------------------------
   // STATE PERSISTENCE & DEBOUNCING
   // ---------------------------------------------------------------------------
+  readonly property string manageScript: decodeURIComponent(Qt.resolvedUrl("manage.py").toString().replace(/^file:\/\//, ""))
   readonly property string stateFilePath: Quickshell.env("HOME") + "/.local/state/omarchy/notifications/user-state.json"
   property string lastSerializedState: ""
 
@@ -660,12 +659,11 @@ Item {
     panelRoot.userStateChanged()
     panelRoot.saveState()
 
-    var script = Quickshell.env("HOME") + "/.config/omarchy/plugins/user.notification-center/manage.py"
     if (isClearAll) {
-      Quickshell.execDetached(["python3", script, "clear"])
+      Quickshell.execDetached(["python3", panelRoot.manageScript, "clear"])
     } else {
       for (var offset = 0; offset < keys.length; offset += 50) {
-        Quickshell.execDetached(["python3", script, "delete-keys", "--"].concat(keys.slice(offset, offset + 50)))
+        Quickshell.execDetached(["python3", panelRoot.manageScript, "delete-keys", "--"].concat(keys.slice(offset, offset + 50)))
       }
     }
     panelRoot.pendingDeletes = []
@@ -766,8 +764,7 @@ Item {
   }
 
   function triggerAction(key, actionId) {
-    var script = Quickshell.env("HOME") + "/.config/omarchy/plugins/user.notification-center/manage.py"
-    Quickshell.execDetached(["python3", script, "run-action", "--", key, actionId])
+    Quickshell.execDetached(["python3", panelRoot.manageScript, "run-action", "--", key, actionId])
   }
 
   // ---------------------------------------------------------------------------
@@ -794,7 +791,6 @@ Item {
   function setFocusDuration(seconds) {
     focusMenuOverlay.visible = false
 
-    var script = Quickshell.env("HOME") + "/.config/omarchy/plugins/user.notification-center/manage.py"
     if (seconds > 0) {
       panelRoot.userState.focusUntil = Math.floor(Date.now() / 1000) + seconds
       panelRoot.userState.focusPreset = String(seconds)
@@ -809,7 +805,7 @@ Item {
     panelRoot.userStateChanged()
     panelRoot.saveState()
 
-    Quickshell.execDetached(["python3", script, "set-focus", "--", String(seconds)])
+    Quickshell.execDetached(["python3", panelRoot.manageScript, "set-focus", "--", String(seconds)])
   }
 
   function formatExpiryClock(epochSec) {

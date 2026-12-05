@@ -57,6 +57,14 @@ Item {
   readonly property real groupRadius: 2
   readonly property real groupTopMargin: 5
   readonly property real panelAnchorBottom: groupTopMargin + groupHeight
+  readonly property bool sessionLocked: !!(root.shell && root.shell.sessionLocked)
+
+  readonly property var screenBarSizes: {
+    var sizes = ({})
+    var screens = Quickshell.screens
+    for (var i = 0; i < screens.length; i++) sizes[screens[i].name] = root.panelAnchorBottom
+    return sizes
+  }
 
   function barSizeFor(screenName) {
     return panelAnchorBottom
@@ -507,6 +515,15 @@ Item {
   }
 
   function toggleDnd() {
+    var notifService = root.shell && typeof root.shell.firstPartyServiceFor === "function"
+      ? root.shell.firstPartyServiceFor("omarchy.notifications")
+      : null
+    if (notifService && typeof notifService.setDoNotDisturb === "function") {
+      var nextDnd = !root.dndActive
+      notifService.setDoNotDisturb(nextDnd)
+      root.dndActive = nextDnd
+      return
+    }
     var manageScript = root.home + "/.config/omarchy/plugins/user.notification-center/manage.py"
     dndProcess.command = ["python3", manageScript, "toggle-dnd"]
     dndProcess.running = true
@@ -595,6 +612,8 @@ Item {
       onLoaded: {
         if (!item) return
         if ("fixedEdge" in item) item.fixedEdge = "end"
+        if ("inTraySection" in item) item.inTraySection = true
+        if ("underFullscreen" in item) item.underFullscreen = false
         if ("bar" in item) item.bar = root
         if ("moduleName" in item) item.moduleName = trayChild.widgetId
         if ("settings" in item) item.settings = trayChild.customSettings
@@ -642,6 +661,7 @@ Item {
       onLoaded: {
         if (!item) return
         if ("fixedEdge" in item) item.fixedEdge = slot.region === "left" ? "start" : (slot.region === "right" ? "end" : "center")
+        if ("underFullscreen" in item) item.underFullscreen = false
         if ("bar" in item) item.bar = root
         if ("moduleName" in item) item.moduleName = slot.widgetId
         if ("settings" in item) item.settings = slot.customSettings
@@ -863,6 +883,7 @@ Item {
                 color: menuMa.containsMouse ? root.colorSurfaceHover : "transparent"
 
                 Text {
+                  textFormat: Text.PlainText
                   anchors.centerIn: parent
                   font.family: root.fontFamily
                   font.pixelSize: 13
@@ -898,6 +919,7 @@ Item {
                 readonly property bool tooltipHovered: visible && switchBarMa.containsMouse
 
                 Text {
+                  textFormat: Text.PlainText
                   anchors.centerIn: parent
                   font.family: root.fontFamily
                   font.pixelSize: 12
@@ -1266,6 +1288,7 @@ Item {
 
                 // Fallback power icon on desktops without a battery
                 Text {
+                  textFormat: Text.PlainText
                   anchors.centerIn: parent
                   visible: !batteryGaugeContainer.batteryPresent
                   font.family: root.fontFamily

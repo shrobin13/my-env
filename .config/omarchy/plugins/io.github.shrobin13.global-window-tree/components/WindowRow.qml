@@ -21,7 +21,7 @@ Item {
 
   opacity: (!isSearching || isMatched) ? 1.0 : 0.18
   Behavior on opacity {
-    NumberAnimation { duration: 80 }
+    NumberAnimation { duration: Style.duration(80); easing.type: Easing.OutCubic }
   }
 
   // Branch elbow connector on the left

@@ -38,6 +38,7 @@ Panel {
 
   readonly property color foreground: bar ? bar.foreground : Commons.Color.foreground
   readonly property color dimColor: Qt.rgba(foreground.r, foreground.g, foreground.b, 0.65)
+  readonly property string manageScript: decodeURIComponent(Qt.resolvedUrl("manage.py").toString().replace(/^file:\/\//, ""))
 
   function updateNotifications() {
     try {
@@ -68,8 +69,7 @@ Panel {
   }
 
   function toggleDnd() {
-    var script = Quickshell.env("HOME") + "/.config/omarchy/plugins/user.notification-center/manage.py"
-    Quickshell.execDetached(["python3", script, "toggle-dnd"])
+    Quickshell.execDetached(["python3", root.manageScript, "toggle-dnd"])
   }
 
   function open() {
