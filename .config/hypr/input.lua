@@ -66,18 +66,3 @@ hl.device({
 	sensitivity = 0,
 	accel_profile = mouse_profile,
 })
-
--- Enable touchpad gestures for changing workspaces
--- See https://wiki.hypr.land/Configuring/Advanced-and-Cool/Gestures/
-
-hl.gesture({
-	fingers = 3,
-	direction = "horizontal",
-	action = "workspace",
-})
-
-hl.gesture({
-	fingers = 3,
-	direction = "up",
-	action = "fullscreen",
-})
