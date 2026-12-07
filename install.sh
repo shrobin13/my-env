@@ -16,6 +16,8 @@ TREE_PLUGIN="$DOTFILES_DIR/.config/omarchy/plugins/io.github.shrobin13.global-wi
 TREE_PLUGIN_TARGET="$HOME/.config/omarchy/plugins/io.github.shrobin13.global-window-tree"
 CALENDAR_PLUGIN="$DOTFILES_DIR/.config/omarchy/plugins/user.calendar-panel"
 CALENDAR_PLUGIN_TARGET="$HOME/.config/omarchy/plugins/user.calendar-panel"
+STATS_PLUGIN="$DOTFILES_DIR/.config/omarchy/plugins/user.system-stats"
+STATS_PLUGIN_TARGET="$HOME/.config/omarchy/plugins/user.system-stats"
 
 # Color helpers
 RED='\033[0;31m'
@@ -99,6 +101,7 @@ install_item "$DOTFILES_DIR/.config/hypr" "$HOME/.config/hypr"
 install_item "$NOTIFICATION_PLUGIN" "$NOTIFICATION_PLUGIN_TARGET"
 install_item "$TREE_PLUGIN" "$TREE_PLUGIN_TARGET"
 install_item "$CALENDAR_PLUGIN" "$CALENDAR_PLUGIN_TARGET"
+install_item "$STATS_PLUGIN" "$STATS_PLUGIN_TARGET"
 
 # Ensure scripts have execute permissions
 chmod +x "$DOTFILES_DIR/bin/download" "$HOME/.local/bin/download"
@@ -121,6 +124,8 @@ if command -v omarchy >/dev/null 2>&1; then
   omarchy plugin enable user.notification-center --section right --before omarchy.power >/dev/null 2>&1 || true
   info "Enabling Omarchy shell plugin io.github.shrobin13.global-window-tree..."
   omarchy plugin enable io.github.shrobin13.global-window-tree >/dev/null 2>&1 || true
+  info "Enabling Omarchy shell plugin user.system-stats..."
+  omarchy bar put user.system-stats --section right --index 0 >/dev/null 2>&1 || true
 fi
 
 # 2. Check for required & recommended CLI tools

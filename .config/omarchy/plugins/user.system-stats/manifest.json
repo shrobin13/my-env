@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "id": "user.system-stats",
+  "name": "System Stats",
+  "version": "1.0.0",
+  "author": "user",
+  "description": "CPU, CPU temperature, GPU, and network speed in the bar",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "BarWidget.qml"
+  },
+  "barWidget": {
+    "displayName": "System Stats",
+    "description": "CPU, CPU temperature, GPU, and network speed in the bar",
+    "category": "System",
+    "allowMultiple": false,
+    "defaultSection": "right"
+  }
+}
