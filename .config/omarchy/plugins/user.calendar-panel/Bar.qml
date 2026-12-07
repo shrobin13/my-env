@@ -34,6 +34,7 @@ Item {
     center: [{ id: "omarchy.clock" }],
     centerEnd: [{ id: "omarchy.elsewhen" }, { id: "omarchy.weather" }, { id: "omarchy.system-update" }],
     right: [
+      { id: "user.system-stats" },
       { id: "omarchy.tray" },
       { id: "omarchy.keyboard-layout" },
       { id: "omarchy.agents" },
@@ -635,6 +636,12 @@ Item {
     property var customSettings: root.settingsFor(widgetId)
     property bool visualHidden: false
 
+    onCustomSettingsChanged: {
+      if (slotLoader.item && "settings" in slotLoader.item) {
+        slotLoader.item.settings = slot.customSettings
+      }
+    }
+
     readonly property int registryRev: root.barWidgetRegistry ? root.barWidgetRegistry.revision : 0
     readonly property var regComponent: {
       var rev = registryRev
@@ -1152,6 +1159,32 @@ Item {
                 region: "centerEnd"
                 hostWindow: barWindow
               }
+            }
+          }
+
+          // ==========================================
+          // C0) SYSTEM STATS PILL (user.system-stats)
+          // ==========================================
+          Rectangle {
+            id: statsGroup
+            anchors.right: rightGroup.left
+            anchors.rightMargin: 8
+            anchors.top: parent.top
+            anchors.topMargin: root.groupTopMargin
+            height: root.groupHeight
+            width: sysStatsSlot.implicitWidth + 8
+            visible: sysStatsSlot.activeItem !== null && sysStatsSlot.itemOwnVisible
+            radius: root.groupRadius
+            color: root.colorBarBg
+            border.width: 1
+            border.color: root.colorBorderNormal
+
+            WidgetSlot {
+              id: sysStatsSlot
+              anchors.centerIn: parent
+              widgetId: "user.system-stats"
+              region: "right"
+              hostWindow: barWindow
             }
           }
 
