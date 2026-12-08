@@ -1,0 +1,102 @@
+#!/usr/bin/env bash
+# System-wide Hyprland screen zoom CLI (plugin-aware with flock + Option B fallback).
+set -euo pipefail
+
+STEP_FACTOR="${ZOOM_STEP:-1.2}"
+MAX_ZOOM="${ZOOM_MAX:-4.0}"
+SNAP_THRESHOLD="${ZOOM_SNAP:-0.02}"
+SO_PATH="$HOME/.local/lib/hypr-zoom-pan/hypr-zoom-pan.so"
+RUNTIME_DIR="${XDG_RUNTIME_DIR:-/tmp}"
+LOCK_FILE="$RUNTIME_DIR/hypr-zoom-${HYPRLAND_INSTANCE_SIGNATURE:-0}.lock"
+SENTINEL_PATH="${HYPR_ZOOM_SENTINEL:-$RUNTIME_DIR/hypr-zoom-pan.sentinel}"
+
+plugin_loaded() {
+  local out
+  out="$(timeout 5 hyprctl zoom_pan status 2>/dev/null || true)"
+  [[ "$out" == zoom:* || "$out" == \{* ]]
+}
+
+cmd="${1:-status}"
+
+exec 9>"$LOCK_FILE"
+flock -w 1 9 || exit 0
+
+case "$cmd" in
+  in|out|reset)
+    if plugin_loaded; then
+      timeout 5 hyprctl zoom_pan "$cmd" >/dev/null
+      exit 0
+    fi
+    ;;
+  set)
+    val="${2:-}"
+    if [[ -z "$val" ]]; then
+      echo "usage: hypr-zoom set <factor>" >&2
+      exit 1
+    fi
+    if plugin_loaded; then
+      timeout 5 hyprctl zoom_pan "set $val" >/dev/null
+      exit 0
+    fi
+    ;;
+  status)
+    if plugin_loaded; then
+      if [[ "${2:-}" == "--json" || "${2:-}" == "-j" ]]; then
+        timeout 5 hyprctl zoom_pan status -j
+      else
+        timeout 5 hyprctl zoom_pan status
+      fi
+      exit 0
+    fi
+    ;;
+  enable)
+    rm -f "$SENTINEL_PATH"
+    echo "Cleared zoom plugin sentinel ($SENTINEL_PATH)."
+    exit 0
+    ;;
+  kill)
+    timeout 5 hyprctl plugin unload "$SO_PATH" >/dev/null 2>&1 || true
+    timeout 5 hyprctl eval 'hl.config({ cursor = { zoom_factor = 1 } })' >/dev/null 2>&1 || true
+    exit 0
+    ;;
+  *)
+    echo "usage: hypr-zoom <in|out|reset|set <factor>|status|enable|kill>" >&2
+    exit 1
+    ;;
+esac
+
+# Fallback path when plugin is not loaded (Option B)
+current_zoom=$(timeout 5 hyprctl getoption cursor:zoom_factor -j 2>/dev/null | jq -r '.float // 1' 2>/dev/null || echo "1")
+
+compute_next() {
+  local cur="$1"
+  local action="$2"
+  local target="${3:-}"
+  awk -v cur="$cur" -v act="$action" -v tgt="$target" \
+      -v step="$STEP_FACTOR" -v maxz="$MAX_ZOOM" -v snap="$SNAP_THRESHOLD" '
+    BEGIN {
+      if (act == "in") z = cur * step;
+      else if (act == "out") z = cur / step;
+      else if (act == "reset") z = 1.0;
+      else if (act == "set") z = tgt + 0.0;
+      if (z <= 1.0 + snap) z = 1.0;
+      if (z > maxz) z = maxz;
+      if (z == 1.0) printf "1\n";
+      else printf "%.4f\n", z;
+    }'
+}
+
+case "$cmd" in
+  status)
+    if [[ "${2:-}" == "--json" || "${2:-}" == "-j" ]]; then
+      jq -n --argjson z "$current_zoom" --argjson s "$STEP_FACTOR" --argjson m "$MAX_ZOOM" \
+        '{plugin: false, zoom: $z, panning: false, step: $s, max: $m}'
+    else
+      printf "zoom: %.2fx (plugin: inactive, fallback mode)\n" "$current_zoom"
+    fi
+    ;;
+  in|out|reset|set)
+    next=$(compute_next "$current_zoom" "$cmd" "${2:-}")
+    timeout 5 hyprctl eval "hl.config({ cursor = { zoom_factor = $next } })" >/dev/null
+    ;;
+esac

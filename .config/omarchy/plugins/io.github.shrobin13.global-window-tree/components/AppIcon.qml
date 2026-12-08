@@ -1,11 +1,12 @@
 import QtQuick
 import Quickshell
 import qs.Commons
+import qs.Commons as Commons
 
 Item {
   id: iconRoot
   property string appClass: ""
-  property color accentColor: Color.accent
+  property color accentColor: Commons.Color.accent
   width: 16
   height: 16
 
@@ -41,6 +42,7 @@ Item {
     border.color: Qt.rgba(iconRoot.accentColor.r, iconRoot.accentColor.g, iconRoot.accentColor.b, 0.4)
 
     Text {
+      textFormat: Text.PlainText
       anchors.centerIn: parent
       text: (iconRoot.appClass ? iconRoot.appClass.substring(0, 2).toUpperCase() : "??")
       font.pixelSize: 9

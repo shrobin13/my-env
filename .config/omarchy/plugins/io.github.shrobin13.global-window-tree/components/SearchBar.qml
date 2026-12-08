@@ -1,5 +1,6 @@
 import QtQuick
 import qs.Commons
+import qs.Commons as Commons
 
 Rectangle {
   id: searchBarRoot
@@ -7,7 +8,7 @@ Rectangle {
   property bool searchMode: false
   property string searchText: ""
   property int matchCount: 0
-  property color accentColor: Color.accent
+  property color accentColor: Commons.Color.accent
 
   signal searchActivated()
   signal searchEscaped()
@@ -55,7 +56,7 @@ Rectangle {
         ctx.reset()
         ctx.strokeStyle = searchBarRoot.searchMode
           ? searchBarRoot.accentColor
-          : Qt.rgba(Color.foreground.r, Color.foreground.g, Color.foreground.b, 0.6)
+          : Qt.rgba(Commons.Color.foreground.r, Commons.Color.foreground.g, Commons.Color.foreground.b, 0.6)
         ctx.lineWidth = 1.4
         ctx.lineCap = "round"
         ctx.beginPath()
@@ -91,19 +92,21 @@ Rectangle {
       width: parent.width - searchIcon.width - 24 - escBadge.width - (matchBadge.visible ? matchBadge.width + 12 : 0) - 24
 
       Text {
+        textFormat: Text.PlainText
         anchors.verticalCenter: parent.verticalCenter
         visible: !searchBarRoot.searchMode && searchBarRoot.searchText.length === 0
         text: "filter windows"
-        color: Qt.rgba(Color.foreground.r, Color.foreground.g, Color.foreground.b, 0.65)
+        color: Qt.rgba(Commons.Color.foreground.r, Commons.Color.foreground.g, Commons.Color.foreground.b, 0.65)
         font.pixelSize: Math.max(14, Style.font.title)
         font.family: Style.font.family
       }
 
       Text {
+        textFormat: Text.PlainText
         anchors.verticalCenter: parent.verticalCenter
         visible: !searchBarRoot.searchMode && searchBarRoot.searchText.length > 0
         text: searchBarRoot.searchText
-        color: Color.foreground
+        color: Commons.Color.foreground
         font.pixelSize: Math.max(14, Style.font.title)
         font.weight: Font.Medium
         font.family: Style.font.family
@@ -115,7 +118,7 @@ Rectangle {
         verticalAlignment: TextInput.AlignVCenter
         visible: searchBarRoot.searchMode
         text: searchBarRoot.searchText
-        color: Color.foreground
+        color: Commons.Color.foreground
         font.pixelSize: Math.max(14, Style.font.title)
         font.weight: Font.Medium
         font.family: Style.font.family
@@ -154,9 +157,10 @@ Rectangle {
 
       Text {
         id: matchCountText
+        textFormat: Text.PlainText
         anchors.verticalCenter: parent.verticalCenter
         text: searchBarRoot.matchCount === 1 ? "1 match" : (searchBarRoot.matchCount + " matches")
-        color: Qt.rgba(Color.foreground.r, Color.foreground.g, Color.foreground.b, 0.8)
+        color: Qt.rgba(Commons.Color.foreground.r, Commons.Color.foreground.g, Commons.Color.foreground.b, 0.8)
         font.pixelSize: Math.max(12, Style.font.bodySmall)
         font.family: Style.font.family
       }
@@ -173,12 +177,13 @@ Rectangle {
 
       Text {
         id: escText
+        textFormat: Text.PlainText
         anchors.centerIn: parent
         text: "esc"
         font.pixelSize: Math.max(11, Style.font.caption)
         font.weight: Font.DemiBold
         font.family: Style.font.family
-        color: Color.foreground
+        color: Commons.Color.foreground
       }
     }
   }

@@ -1,5 +1,6 @@
 import QtQuick
 import qs.Commons
+import qs.Commons as Commons
 
 Item {
   id: footerRoot
@@ -48,21 +49,23 @@ Item {
 
         Text {
           id: keyLabel
+          textFormat: Text.PlainText
           anchors.centerIn: parent
           text: keyText
           font.pixelSize: Math.max(12, Style.font.bodySmall)
           font.weight: Font.DemiBold
           font.family: Style.font.family
-          color: Color.foreground
+          color: Commons.Color.foreground
         }
       }
 
       Text {
+        textFormat: Text.PlainText
         text: labelText
         font.pixelSize: Math.max(12, Style.font.bodySmall)
         font.weight: Font.Normal
         font.family: Style.font.family
-        color: Qt.rgba(Color.foreground.r, Color.foreground.g, Color.foreground.b, 0.8)
+        color: Qt.rgba(Commons.Color.foreground.r, Commons.Color.foreground.g, Commons.Color.foreground.b, 0.8)
         anchors.verticalCenter: parent.verticalCenter
       }
     }
@@ -79,6 +82,7 @@ Item {
 
   // Summary on right
   Text {
+    textFormat: Text.PlainText
     anchors.right: parent.right
     anchors.verticalCenter: parent.verticalCenter
     anchors.verticalCenterOffset: 4
@@ -87,6 +91,6 @@ Item {
       : (footerRoot.totalWindows + " windows · " + footerRoot.totalMonitors + " monitors")
     font.pixelSize: Math.max(12, Style.font.bodySmall)
     font.family: Style.font.family
-    color: Qt.rgba(Color.foreground.r, Color.foreground.g, Color.foreground.b, 0.8)
+    color: Qt.rgba(Commons.Color.foreground.r, Commons.Color.foreground.g, Commons.Color.foreground.b, 0.8)
   }
 }

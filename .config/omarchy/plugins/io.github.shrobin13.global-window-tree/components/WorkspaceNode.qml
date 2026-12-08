@@ -1,12 +1,13 @@
 import QtQuick
 import qs.Commons
+import qs.Commons as Commons
 
 Item {
   id: wsNodeRoot
 
   property var workspaceData: null
   property string monitorName: ""
-  property color monitorAccent: Color.accent
+  property color monitorAccent: Commons.Color.accent
   property bool isFolded: false
   property bool isFlashed: false
   property bool isSelected: false
@@ -26,7 +27,7 @@ Item {
 
   opacity: (!isSearching || isMatched) ? (hasWindows ? 1.0 : 0.45) : 0.18
   Behavior on opacity {
-    NumberAnimation { duration: 80 }
+    NumberAnimation { duration: Style.duration(80); easing.type: Easing.OutCubic }
   }
 
   // Branch elbow from monitor spine to workspace header
@@ -105,14 +106,15 @@ Item {
           : Qt.rgba(255, 255, 255, 0.2)
 
         Text {
+          textFormat: Text.PlainText
           anchors.centerIn: parent
           text: wsNodeRoot.workspaceData ? String(wsNodeRoot.workspaceData.number) : ""
           font.pixelSize: Math.max(12, Style.font.body)
           font.weight: Font.Bold
           font.family: Style.font.family
           color: wsNodeRoot.hasWindows
-            ? Color.foreground
-            : Qt.rgba(Color.foreground.r, Color.foreground.g, Color.foreground.b, 0.65)
+            ? Commons.Color.foreground
+            : Qt.rgba(Commons.Color.foreground.r, Commons.Color.foreground.g, Commons.Color.foreground.b, 0.65)
         }
       }
 
@@ -124,8 +126,8 @@ Item {
         font.weight: Font.Medium
         font.family: Style.font.family
         color: wsNodeRoot.hasWindows
-          ? Qt.rgba(Color.foreground.r, Color.foreground.g, Color.foreground.b, 0.85)
-          : Qt.rgba(Color.foreground.r, Color.foreground.g, Color.foreground.b, 0.55)
+          ? Qt.rgba(Commons.Color.foreground.r, Commons.Color.foreground.g, Commons.Color.foreground.b, 0.85)
+          : Qt.rgba(Commons.Color.foreground.r, Commons.Color.foreground.g, Commons.Color.foreground.b, 0.55)
         elide: Text.ElideRight
         anchors.verticalCenter: parent.verticalCenter
         width: parent.width - 22 - 9 - 30 - 40 - (chevron.visible ? 18 : 0)
@@ -133,11 +135,12 @@ Item {
 
       // Window count badge
       Text {
+        textFormat: Text.PlainText
         text: String(wsNodeRoot.windowCount)
         font.pixelSize: Math.max(12, Style.font.bodySmall)
         font.weight: Font.DemiBold
         font.family: Style.font.family
-        color: Qt.rgba(Color.foreground.r, Color.foreground.g, Color.foreground.b, 0.75)
+        color: Qt.rgba(Commons.Color.foreground.r, Commons.Color.foreground.g, Commons.Color.foreground.b, 0.75)
         anchors.verticalCenter: parent.verticalCenter
       }
 
@@ -152,7 +155,7 @@ Item {
         onPaint: {
           var ctx = getContext("2d")
           ctx.reset()
-          ctx.strokeStyle = Qt.rgba(Color.foreground.r, Color.foreground.g, Color.foreground.b, 0.75)
+          ctx.strokeStyle = Qt.rgba(Commons.Color.foreground.r, Commons.Color.foreground.g, Commons.Color.foreground.b, 0.75)
           ctx.lineWidth = 1.4
           ctx.lineCap = "round"
           ctx.lineJoin = "round"
@@ -185,7 +188,7 @@ Item {
       color: "white"
       opacity: wsNodeRoot.isFlashed ? 0.12 : 0.0
       Behavior on opacity {
-        NumberAnimation { duration: 180; easing.type: Easing.OutCubic }
+        NumberAnimation { duration: Style.duration(180); easing.type: Easing.OutCubic }
       }
     }
 

@@ -14,6 +14,10 @@ NOTIFICATION_PLUGIN="$DOTFILES_DIR/.config/omarchy/plugins/user.notification-cen
 NOTIFICATION_PLUGIN_TARGET="$HOME/.config/omarchy/plugins/user.notification-center"
 TREE_PLUGIN="$DOTFILES_DIR/.config/omarchy/plugins/io.github.shrobin13.global-window-tree"
 TREE_PLUGIN_TARGET="$HOME/.config/omarchy/plugins/io.github.shrobin13.global-window-tree"
+CALENDAR_PLUGIN="$DOTFILES_DIR/.config/omarchy/plugins/user.calendar-panel"
+CALENDAR_PLUGIN_TARGET="$HOME/.config/omarchy/plugins/user.calendar-panel"
+STATS_PLUGIN="$DOTFILES_DIR/.config/omarchy/plugins/user.system-stats"
+STATS_PLUGIN_TARGET="$HOME/.config/omarchy/plugins/user.system-stats"
 
 # Color helpers
 RED='\033[0;31m'
@@ -91,22 +95,66 @@ install_item() {
 install_item "$DOTFILES_DIR/.zshrc" "$HOME/.zshrc"
 install_item "$DOTFILES_DIR/.p10k.zsh" "$HOME/.p10k.zsh"
 install_item "$DOTFILES_DIR/bin/download" "$HOME/.local/bin/download"
+install_item "$DOTFILES_DIR/bin/toggle-bar-style" "$HOME/.local/bin/toggle-bar-style"
+install_item "$DOTFILES_DIR/bin/hypr-zoom" "$HOME/.local/bin/hypr-zoom"
+install_item "$DOTFILES_DIR/bin/hypr-zoom-load" "$HOME/.local/bin/hypr-zoom-load"
+install_item "$DOTFILES_DIR/bin/hypr-zoom-rebuild" "$HOME/.local/bin/hypr-zoom-rebuild"
+install_item "$DOTFILES_DIR/bin/hypr-zoom-uninstall" "$HOME/.local/bin/hypr-zoom-uninstall"
+mkdir -p "$HOME/.local/src"
+install_item "$DOTFILES_DIR/plugins/hypr-zoom-pan" "$HOME/.local/src/hypr-zoom-pan"
 install_item "$DOTFILES_DIR/.zfunc/_download" "$HOME/.zfunc/_download"
 install_item "$DOTFILES_DIR/.config/hypr" "$HOME/.config/hypr"
 install_item "$NOTIFICATION_PLUGIN" "$NOTIFICATION_PLUGIN_TARGET"
 install_item "$TREE_PLUGIN" "$TREE_PLUGIN_TARGET"
+install_item "$CALENDAR_PLUGIN" "$CALENDAR_PLUGIN_TARGET"
+install_item "$STATS_PLUGIN" "$STATS_PLUGIN_TARGET"
 
 # Ensure scripts have execute permissions
 chmod +x "$DOTFILES_DIR/bin/download" "$HOME/.local/bin/download"
+chmod +x "$DOTFILES_DIR/bin/toggle-bar-style" "$HOME/.local/bin/toggle-bar-style"
+chmod +x "$DOTFILES_DIR/bin/hypr-zoom" "$HOME/.local/bin/hypr-zoom"
+chmod +x "$DOTFILES_DIR/bin/hypr-zoom-load" "$HOME/.local/bin/hypr-zoom-load"
+chmod +x "$DOTFILES_DIR/bin/hypr-zoom-rebuild" "$HOME/.local/bin/hypr-zoom-rebuild"
+chmod +x "$DOTFILES_DIR/bin/hypr-zoom-uninstall" "$HOME/.local/bin/hypr-zoom-uninstall"
 chmod +x "$NOTIFICATION_PLUGIN/manage.py" "$NOTIFICATION_PLUGIN_TARGET/manage.py"
+chmod +x "$CALENDAR_PLUGIN/manage.py" "$CALENDAR_PLUGIN_TARGET/manage.py"
+
+# Build hypr-zoom-pan plugin if prerequisites are available
+if [[ -d "$HOME/.local/src/hypr-zoom-pan" ]]; then
+  if command -v cmake >/dev/null 2>&1 && \
+     command -v pkg-config >/dev/null 2>&1 && \
+     pkg-config --exists hyprland 2>/dev/null && \
+     (command -v g++ >/dev/null 2>&1 || command -v clang++ >/dev/null 2>&1 || command -v c++ >/dev/null 2>&1); then
+    info "Building hypr-zoom-pan plugin..."
+    if cmake -S "$HOME/.local/src/hypr-zoom-pan" -B "$HOME/.local/src/hypr-zoom-pan/build" >/dev/null && \
+       cmake --build "$HOME/.local/src/hypr-zoom-pan/build" -j"$(nproc)" >/dev/null && \
+       cmake --install "$HOME/.local/src/hypr-zoom-pan/build" >/dev/null; then
+      ok "Built and installed hypr-zoom-pan.so -> $HOME/.local/lib/hypr-zoom-pan/"
+    else
+      warn "hypr-zoom-pan build failed; skipping plugin build (run hypr-zoom-rebuild later)."
+    fi
+  else
+    warn "Missing build prerequisites (cmake, pkg-config, hyprland headers, or C++ compiler); skipping hypr-zoom-pan build."
+  fi
+fi
 
 # Enable Omarchy shell plugin if running on Omarchy
 if command -v omarchy >/dev/null 2>&1; then
-  info "Enabling Omarchy shell plugin user.notification-center..."
+  info "Rescanning Omarchy shell plugins..."
   omarchy-shell shell rescanPlugins >/dev/null 2>&1 || true
+  info "Enabling Omarchy shell plugin user.calendar-panel..."
+  if ! omarchy plugin enable user.calendar-panel >/dev/null 2>&1; then
+    if [[ -f "$HOME/.config/omarchy/shell.json" ]] && command -v jq >/dev/null 2>&1; then
+      tmp_cfg=$(mktemp)
+      jq '.bar.id = "user.calendar-panel"' "$HOME/.config/omarchy/shell.json" > "$tmp_cfg" && mv "$tmp_cfg" "$HOME/.config/omarchy/shell.json"
+    fi
+  fi
+  info "Enabling Omarchy shell plugin user.notification-center..."
   omarchy plugin enable user.notification-center --section right --before omarchy.power >/dev/null 2>&1 || true
   info "Enabling Omarchy shell plugin io.github.shrobin13.global-window-tree..."
   omarchy plugin enable io.github.shrobin13.global-window-tree >/dev/null 2>&1 || true
+  info "Enabling Omarchy shell plugin user.system-stats..."
+  omarchy bar put user.system-stats --section right --index 0 >/dev/null 2>&1 || true
 fi
 
 # 2. Check for required & recommended CLI tools

@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+# Detached loader for hypr-zoom-pan. Runs outside the compositor after startup.
+set -euo pipefail
+
+SO_PATH="$HOME/.local/lib/hypr-zoom-pan/hypr-zoom-pan.so"
+HASH_PATH="$HOME/.local/lib/hypr-zoom-pan/commit_hash.txt"
+RUNTIME_DIR="${XDG_RUNTIME_DIR:-/tmp}"
+SIG="${HYPRLAND_INSTANCE_SIGNATURE:-}"
+LOCK_FILE="$RUNTIME_DIR/hypr-zoom-load-${SIG:-0}.lock"
+SENTINEL_PATH="${HYPR_ZOOM_SENTINEL:-$RUNTIME_DIR/hypr-zoom-pan.sentinel}"
+DELAY="${HYPR_ZOOM_LOAD_DELAY:-1.5}"
+
+exec 9>"$LOCK_FILE"
+flock -n 9 || exit 0
+
+if [[ "$DELAY" != "0" && "$DELAY" != "0.0" ]]; then
+  sleep "$DELAY"
+fi
+
+# Crash-loop guard: if a previous load hung or crashed, skip loading until cleared.
+if [[ -f "$SENTINEL_PATH" ]]; then
+  timeout 5 hyprctl notify 0 8000 "rgb(ff5555)" "Zoom plugin disabled after failed load" >/dev/null 2>&1 || true
+  exit 0
+fi
+
+# Missing .so -> nothing to load (fallback Option B binds remain active).
+if [[ ! -f "$SO_PATH" ]]; then
+  exit 0
+fi
+
+# Commit hash check from HYPRLAND_INSTANCE_SIGNATURE (<commit>_<ts>_<rand>).
+live_commit="${SIG%%_*}"
+built_commit="$(tr -d '[:space:]' < "$HASH_PATH" 2>/dev/null || true)"
+if [[ -z "$live_commit" || -z "$built_commit" || "$built_commit" != "$live_commit" ]]; then
+  timeout 5 hyprctl notify 0 6000 "rgb(ffaa00)" "Zoom plugin outdated, run hypr-zoom-rebuild" >/dev/null 2>&1 || true
+  exit 0
+fi
+
+# Never double-load if already present.
+if timeout 5 hyprctl plugin list 2>/dev/null | grep -q "hypr-zoom-pan"; then
+  exit 0
+fi
+
+# Write sentinel before loading; remove only after load + health check succeed.
+printf '%s\n' "$(date -Is) ${SIG:-unknown}" > "$SENTINEL_PATH"
+
+if timeout 5 hyprctl plugin load "$SO_PATH" >/dev/null 2>&1 && \
+   timeout 5 hyprctl zoom_pan status >/dev/null 2>&1; then
+  rm -f "$SENTINEL_PATH"
+  exit 0
+fi
+
+exit 1
