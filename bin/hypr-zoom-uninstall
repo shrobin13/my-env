@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+# Cleanly uninstall hypr-zoom-pan plugin, config, and CLI helpers.
+set -euo pipefail
+
+HYPR_DIR="$HOME/.config/hypr"
+HYPRLAND_LUA="$HYPR_DIR/hyprland.lua"
+ZOOM_LUA="$HYPR_DIR/zoom.lua"
+SO_DIR="$HOME/.local/lib/hypr-zoom-pan"
+SO_PATH="$SO_DIR/hypr-zoom-pan.so"
+SRC_DIR="$HOME/.local/src/hypr-zoom-pan"
+BACKUP_DIR="$HYPR_DIR/backups"
+
+echo "==> Unloading plugin and resetting zoom..."
+timeout 5 hyprctl eval 'hl.config({ cursor = { zoom_factor = 1 } })' >/dev/null 2>&1 || true
+timeout 5 hyprctl plugin unload "$SO_PATH" >/dev/null 2>&1 || true
+
+if [[ -f "$HYPRLAND_LUA" ]] && grep -qF 'require("hypr.zoom")' "$HYPRLAND_LUA"; then
+  mkdir -p "$BACKUP_DIR"
+  ts="$(date +%Y%m%d_%H%M%S)"
+  cp -a "$HYPRLAND_LUA" "$BACKUP_DIR/hyprland.lua.bak.$ts"
+  echo "Backed up $HYPRLAND_LUA -> $BACKUP_DIR/hyprland.lua.bak.$ts"
+
+  python3 - "$HYPRLAND_LUA" <<'PY'
+import sys
+p = sys.argv[1]
+with open(p, "r", encoding="utf-8") as f:
+    lines = f.readlines()
+new_lines = [l for l in lines if 'require("hypr.zoom")' not in l]
+with open(p, "w", encoding="utf-8") as f:
+    f.writelines(new_lines)
+PY
+  echo "Removed require(\"hypr.zoom\") from $HYPRLAND_LUA"
+fi
+
+for target in "$ZOOM_LUA" "$SO_DIR" "$SRC_DIR" \
+              "$HOME/.local/bin/hypr-zoom" \
+              "$HOME/.local/bin/hypr-zoom-load" \
+              "$HOME/.local/bin/hypr-zoom-rebuild" \
+              "$HOME/.local/bin/hypr-zoom-uninstall"; do
+  if [[ -e "$target" || -L "$target" ]]; then
+    rm -rf "$target"
+    echo "Removed $target"
+  fi
+done
+
+rm -f "${XDG_RUNTIME_DIR:-/tmp}/hypr-zoom-"* 2>/dev/null || true
+
+if command -v hyprctl >/dev/null 2>&1; then
+  timeout 5 hyprctl reload >/dev/null 2>&1 || true
+  echo "Reloaded Hyprland. configerrors: $(timeout 5 hyprctl configerrors 2>&1 || echo none)"
+fi
+
+echo "==> Uninstall complete."

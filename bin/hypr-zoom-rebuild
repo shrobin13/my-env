@@ -1,0 +1,61 @@
+#!/usr/bin/env bash
+# Rebuild hypr-zoom-pan against the currently installed Hyprland headers and reload.
+set -euo pipefail
+
+SRC_DIR="$HOME/.local/src/hypr-zoom-pan"
+BUILD_DIR="$SRC_DIR/build"
+SO_PATH="$HOME/.local/lib/hypr-zoom-pan/hypr-zoom-pan.so"
+RUNTIME_DIR="${XDG_RUNTIME_DIR:-/tmp}"
+SENTINEL_PATH="${HYPR_ZOOM_SENTINEL:-$RUNTIME_DIR/hypr-zoom-pan.sentinel}"
+LOADER_BIN="$HOME/.local/bin/hypr-zoom-load"
+
+if [[ ! -d "$SRC_DIR" ]]; then
+  echo "Source directory not found: $SRC_DIR" >&2
+  exit 1
+fi
+
+echo "==> Configuring & building hypr-zoom-pan..."
+cmake -S "$SRC_DIR" -B "$BUILD_DIR"
+cmake --build "$BUILD_DIR" -j"$(nproc)"
+cmake --install "$BUILD_DIR"
+
+installed_commit="$(cat "$HOME/.local/lib/hypr-zoom-pan/commit_hash.txt" 2>/dev/null || echo "")"
+running_commit="$(timeout 5 hyprctl version -j 2>/dev/null | jq -r '.commit // empty' 2>/dev/null || echo "")"
+
+echo "Built commit:   ${installed_commit:-unknown}"
+echo "Running commit: ${running_commit:-unknown}"
+
+# Clear any cached outdated-plugin warning marker or crash-loop sentinel
+rm -f "$SENTINEL_PATH" "$RUNTIME_DIR/hypr-zoom-outdated-${HYPRLAND_INSTANCE_SIGNATURE:-}" 2>/dev/null || true
+
+if [[ -n "$running_commit" ]]; then
+  echo "==> Unloading previous plugin instance (if loaded) and reloading Hyprland..."
+  timeout 5 hyprctl eval 'hl.config({ cursor = { zoom_factor = 1 } })' >/dev/null 2>&1 || true
+  timeout 5 hyprctl plugin unload "$SO_PATH" >/dev/null 2>&1 || true
+  timeout 5 hyprctl reload >/dev/null
+
+  errors="$(timeout 5 hyprctl configerrors 2>&1 || true)"
+  if [[ -n "$errors" ]]; then
+    echo "Config errors reported:" >&2
+    echo "$errors" >&2
+    exit 1
+  fi
+
+  if [[ "$installed_commit" != "$running_commit" ]]; then
+    echo "WARNING: Running Hyprland ($running_commit) differs from installed headers ($installed_commit)." >&2
+    echo "Restart Hyprland if you just upgraded the hyprland package, then run hypr-zoom-rebuild." >&2
+    exit 0
+  fi
+
+  if [[ -x "$LOADER_BIN" ]]; then
+    echo "==> Loading hypr-zoom-pan via hypr-zoom-load..."
+    HYPR_ZOOM_LOAD_DELAY=0 "$LOADER_BIN" || true
+  fi
+
+  status_out="$(timeout 5 hyprctl zoom_pan status 2>/dev/null || true)"
+  if [[ "$status_out" == zoom:* ]]; then
+    echo "==> Reload clean. $status_out"
+  else
+    echo "Plugin built cleanly; run hypr-zoom-load or check zoom.lua if not loaded."
+  fi
+fi
