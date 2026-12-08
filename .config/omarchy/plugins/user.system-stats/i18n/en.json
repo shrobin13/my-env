@@ -3,6 +3,8 @@
   "tooltip": "CPU: %1% (%2) · RAM: %3% · GPU: %4% · ↓ %5 ↑ %6",
   "settings": "Settings",
   "done": "Done",
+  "back": "Back",
+  "tasks": "Tasks",
   "pause": "Pause",
   "resume": "Resume",
   "btop": "btop",
@@ -52,6 +54,14 @@
   "memCrit": "Memory is almost full.",
   "hintTab": "switch list",
   "hintSpace": "pause",
+  "hintTasks": "tasks",
   "hintEsc": "close",
+  "filterProcs": "Filter by name or PID...",
+  "procCountLabel": "%1 processes",
+  "pidLabel": "PID",
+  "nameLabel": "Name",
+  "killRefusedPid1": "Refusing to kill PID 1",
+  "killSent": "Sent SIG%1 to %2",
+  "killFailed": "Kill failed: %1",
   "unavailable": "N/A"
 }

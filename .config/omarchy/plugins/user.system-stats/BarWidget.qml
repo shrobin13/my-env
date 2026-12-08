@@ -89,9 +89,17 @@ BarWidget {
   // Runtime state
   property bool popupOpen: false
   property bool settingsOpen: false
+  property bool taskManagerOpen: false
   property bool paused: false
   property string procTab: "cpu"
   property string armedPid: ""
+  property string taskFilter: ""
+  property string taskSort: "cpu"
+  property string killStatusMsg: ""
+  property bool killStatusError: false
+  property string _pendingKillPid: ""
+  property string _pendingKillSignal: "TERM"
+  property string _pendingKillName: ""
 
   property int cpuPercent: 0
   property int cpuTempC: 0
@@ -129,6 +137,7 @@ BarWidget {
   property var corePcts: [0, 0, 0, 0, 0, 0, 0, 0]
   property var topCpuList: []
   property var topMemList: []
+  property var allProcsList: []
 
   property real _prevCpuTotal: -1
   property real _prevCpuIdle: -1
@@ -273,24 +282,67 @@ BarWidget {
       .arg(root.formatFullRate(root.txBytesPerSec))
   }
 
-  function armOrKill(pid) {
+  function showKillStatus(msg, isErr) {
+    root.killStatusMsg = String(msg || "")
+    root.killStatusError = !!isErr
+    killStatusTimer.restart()
+  }
+
+  function executeKill(pid, name, force) {
     var clean = String(pid || "").trim()
     if (!/^\d+$/.test(clean)) return
+    if (clean === "1") {
+      showKillStatus(strings.t("killRefusedPid1"), true)
+      return
+    }
+    if (killProc.running) return
+    root._pendingKillPid = clean
+    root._pendingKillName = String(name || "")
+    root._pendingKillSignal = force ? "KILL" : "TERM"
+    killProc.command = ["kill", force ? "-9" : "-TERM", clean]
+    killProc.running = true
+  }
+
+  function armOrKill(pid, name, force) {
+    var clean = String(pid || "").trim()
+    if (!/^\d+$/.test(clean)) return
+    if (force) {
+      armedPid = ""
+      armTimer.stop()
+      executeKill(clean, name, true)
+      return
+    }
     if (armedPid === clean) {
       armedPid = ""
       armTimer.stop()
-      if (root.bar) root.bar.run("kill " + clean)
-      recheckTimer.restart()
+      executeKill(clean, name, false)
     } else {
       armedPid = clean
       armTimer.restart()
     }
   }
 
+  function filteredTasks() {
+    var list = (root.allProcsList || []).slice()
+    var q = String(root.taskFilter || "").trim().toLowerCase()
+    if (q.length > 0) {
+      list = list.filter(function(p) {
+        return String(p.name || "").toLowerCase().indexOf(q) !== -1 ||
+               String(p.pid || "").indexOf(q) !== -1
+      })
+    }
+    var sortKey = root.taskSort
+    list.sort(function(a, b) {
+      if (sortKey === "mem") return (b.mem - a.mem) || (b.cpu - a.cpu)
+      if (sortKey === "pid") return (Number(a.pid) || 0) - (Number(b.pid) || 0)
+      if (sortKey === "name") return String(a.name || "").toLowerCase().localeCompare(String(b.name || "").toLowerCase())
+      return (b.cpu - a.cpu) || (b.mem - a.mem)
+    })
+    return list
+  }
+
   function parseProbeOutput(output) {
     var now = Date.now()
-    var nextTopCpu = []
-    var nextTopMem = []
     var lines = String(output || "").split("\n")
 
     for (var i = 0; i < lines.length; i++) {
@@ -423,21 +475,72 @@ BarWidget {
         root.loadAvg = sanitizePlain(parts[1] + " " + parts[2] + " " + parts[3])
       } else if (tag === "UP" && parts.length >= 2) {
         root.uptimeStr = formatUptime(Number(parts[1]) || 0)
-      } else if (tag === "TOPCPU" && parts.length >= 5) {
-        nextTopCpu.push({ pid: sanitizePlain(parts[1]), name: sanitizePlain(parts[2]), cpu: Number(parts[3]) || 0, mem: Number(parts[4]) || 0 })
-      } else if (tag === "TOPMEM" && parts.length >= 5) {
-        nextTopMem.push({ pid: sanitizePlain(parts[1]), name: sanitizePlain(parts[2]), cpu: Number(parts[3]) || 0, mem: Number(parts[4]) || 0 })
       }
     }
+  }
 
-    if (nextTopCpu.length > 0) root.topCpuList = nextTopCpu
-    if (nextTopMem.length > 0) root.topMemList = nextTopMem
+  function parseProcOutput(output) {
+    if (root.armedPid !== "") return
+    var nextTopCpu = []
+    var nextTopMem = []
+    var nextAll = []
+    var lines = String(output || "").split("\n")
+
+    for (var i = 0; i < lines.length; i++) {
+      var raw = lines[i]
+      if (!raw || !raw.trim()) continue
+      var parts = raw.split("\t")
+      if (parts.length < 5) continue
+      var tag = parts[0].trim()
+      var entry = {
+        pid: sanitizePlain(parts[1].trim()),
+        cpu: Number(parts[2]) || 0,
+        mem: Number(parts[3]) || 0,
+        name: sanitizePlain(parts[4].trim())
+      }
+      if (!entry.pid) continue
+      if (tag === "TOPCPU") nextTopCpu.push(entry)
+      else if (tag === "TOPMEM") nextTopMem.push(entry)
+      else if (tag === "ALLPROC") nextAll.push(entry)
+    }
+
+    if (nextAll.length > 0) {
+      root.allProcsList = nextAll
+      root.topCpuList = nextAll.slice(0, 8)
+      root.topMemList = nextAll.slice().sort(function(a, b) {
+        return (b.mem - a.mem) || (b.cpu - a.cpu)
+      }).slice(0, 8)
+    } else {
+      if (nextTopCpu.length > 0) root.topCpuList = nextTopCpu
+      if (nextTopMem.length > 0) root.topMemList = nextTopMem
+    }
   }
 
   function pollStats() {
     if (!paused && !probeProcess.running) {
       probeProcess.running = true
     }
+    if (!paused) pollProcs(false)
+  }
+
+  function pollProcs(force) {
+    if (!root.popupOpen) return
+    if (!root.showProcs && !root.taskManagerOpen) return
+    if (!force && root.armedPid !== "") return
+    if (procProbeProcess.running) return
+    if (root.taskManagerOpen) {
+      procProbeProcess.command = [
+        "sh", "-c",
+        "ps -eo pid=,%cpu=,%mem=,comm= --sort=-%cpu | awk '{pid=$1; cpu=$2; mem=$3; sub(/^[[:space:]]*[^[:space:]]+[[:space:]]+[^[:space:]]+[[:space:]]+[^[:space:]]+[[:space:]]+/, \"\"); printf \"ALLPROC\\t%s\\t%s\\t%s\\t%s\\n\", pid, cpu, mem, $0}'"
+      ]
+    } else {
+      procProbeProcess.command = [
+        "sh", "-c",
+        "ps -eo pid=,%cpu=,%mem=,comm= --sort=-%cpu | awk 'NR<=8{pid=$1; cpu=$2; mem=$3; sub(/^[[:space:]]*[^[:space:]]+[[:space:]]+[^[:space:]]+[[:space:]]+[^[:space:]]+[[:space:]]+/, \"\"); printf \"TOPCPU\\t%s\\t%s\\t%s\\t%s\\n\", pid, cpu, mem, $0}'; "
+        + "ps -eo pid=,%cpu=,%mem=,comm= --sort=-%mem | awk 'NR<=8{pid=$1; cpu=$2; mem=$3; sub(/^[[:space:]]*[^[:space:]]+[[:space:]]+[^[:space:]]+[[:space:]]+[^[:space:]]+[[:space:]]+/, \"\"); printf \"TOPMEM\\t%s\\t%s\\t%s\\t%s\\n\", pid, cpu, mem, $0}'"
+      ]
+    }
+    procProbeProcess.running = true
   }
 
   Translations {
@@ -499,13 +602,41 @@ BarWidget {
       + "ip=$(ip -4 -o addr show scope global 2>/dev/null | awk 'NR==1{split($4,a,\"/\"); print a[1]}'); "
       + "echo \"IP ${ip:--}\"; "
       + "read -r l1 l5 l15 _ < /proc/loadavg; echo \"LOAD $l1 $l5 $l15\"; "
-      + "read -r up _ < /proc/uptime; echo \"UP ${up%.*}\"; "
-      + "ps -eo pid=,comm=,%cpu=,%mem= --sort=-%cpu | awk 'NR<=8{printf \"TOPCPU %s %s %s %s\\n\", $1, $2, $3, $4}'; "
-      + "ps -eo pid=,comm=,%cpu=,%mem= --sort=-%mem | awk 'NR<=8{printf \"TOPMEM %s %s %s %s\\n\", $1, $2, $3, $4}'"
+      + "read -r up _ < /proc/uptime; echo \"UP ${up%.*}\""
     ]
     stdout: StdioCollector {
       waitForEnd: true
       onStreamFinished: root.parseProbeOutput(text)
+    }
+  }
+
+  Process {
+    id: procProbeProcess
+    command: ["sh", "-c", "true"]
+    stdout: StdioCollector {
+      waitForEnd: true
+      onStreamFinished: root.parseProcOutput(text)
+    }
+  }
+
+  Process {
+    id: killProc
+    property string stderrText: ""
+    command: ["true"]
+    stderr: StdioCollector {
+      waitForEnd: true
+      onStreamFinished: killProc.stderrText = String(text || "").trim()
+    }
+    onExited: function(exitCode, exitStatus) {
+      if (exitCode === 0) {
+        var label = root._pendingKillName ? (root._pendingKillName + " (" + root._pendingKillPid + ")") : root._pendingKillPid
+        root.showKillStatus(strings.t("killSent").arg(root._pendingKillSignal).arg(label), false)
+      } else {
+        var err = killProc.stderrText || ("exit " + exitCode)
+        root.showKillStatus(strings.t("killFailed").arg(err), true)
+      }
+      killProc.stderrText = ""
+      recheckTimer.restart()
     }
   }
 
@@ -529,7 +660,17 @@ BarWidget {
     id: recheckTimer
     interval: 300
     repeat: false
-    onTriggered: root.pollStats()
+    onTriggered: {
+      if (!probeProcess.running) probeProcess.running = true
+      root.pollProcs(true)
+    }
+  }
+
+  Timer {
+    id: killStatusTimer
+    interval: 3000
+    repeat: false
+    onTriggered: root.killStatusMsg = ""
   }
 
   // Crisp native-rendered text matching Omarchy's WidgetButton
@@ -876,11 +1017,16 @@ BarWidget {
     centerOnBar: root.popupPos === "center"
     padding: 0
     borderColor: root.cLine
-    contentWidth: popup.fittedContentWidth(Style.space(410))
+    contentWidth: popup.fittedContentWidth(Style.space(460))
     contentHeight: popup.fittedContentHeight(rootItem.implicitHeight)
 
     onOpenChanged: {
-      if (open) Qt.callLater(function() { rootItem.forceActiveFocus() })
+      if (open) {
+        root.pollProcs(true)
+        Qt.callLater(function() { rootItem.forceActiveFocus() })
+      } else {
+        root.armedPid = ""
+      }
     }
 
     FocusScope {
@@ -893,11 +1039,16 @@ BarWidget {
         if (event.key === Qt.Key_Escape) {
           root.popupOpen = false
           event.accepted = true
-        } else if (event.key === Qt.Key_Space) {
+        } else if (event.key === Qt.Key_Space && !taskSearchInput.activeFocus) {
           root.paused = !root.paused
           event.accepted = true
-        } else if (event.key === Qt.Key_Tab) {
+        } else if (event.key === Qt.Key_Tab && !taskSearchInput.activeFocus) {
           root.procTab = root.procTab === "cpu" ? "ram" : "cpu"
+          event.accepted = true
+        } else if (event.key === Qt.Key_T && !taskSearchInput.activeFocus) {
+          root.settingsOpen = false
+          root.taskManagerOpen = !root.taskManagerOpen
+          if (root.taskManagerOpen) root.pollProcs(true)
           event.accepted = true
         }
       }
@@ -959,13 +1110,20 @@ BarWidget {
             FlatBtn {
               label: root.settingsOpen ? strings.t("done") : strings.t("settings")
               active: root.settingsOpen
-              onClicked: root.settingsOpen = !root.settingsOpen
+              onClicked: {
+                root.settingsOpen = !root.settingsOpen
+                if (root.settingsOpen) root.taskManagerOpen = false
+              }
             }
 
             FlatBtn {
-              label: root.paused ? strings.t("resume") : strings.t("pause")
-              active: root.paused
-              onClicked: root.paused = !root.paused
+              label: root.taskManagerOpen ? strings.t("back") : strings.t("tasks")
+              active: root.taskManagerOpen
+              onClicked: {
+                root.settingsOpen = false
+                root.taskManagerOpen = !root.taskManagerOpen
+                if (root.taskManagerOpen) root.pollProcs(true)
+              }
             }
 
             FlatBtn {
@@ -982,7 +1140,7 @@ BarWidget {
         Item {
           readonly property bool isCrit: root.cpuTempC > root.tempCritC || root.memPercent > root.critPct
           readonly property bool isWarn: !isCrit && (root.cpuTempC > root.tempWarnC || root.memPercent > root.warnPct)
-          visible: !root.settingsOpen && (isCrit || isWarn)
+          visible: !root.settingsOpen && !root.taskManagerOpen && (isCrit || isWarn)
           width: parent.width
           implicitHeight: noteText.implicitHeight + Style.space(4)
 
@@ -1197,9 +1355,277 @@ BarWidget {
           }
         }
 
+        // Kill feedback banner
+        Rectangle {
+          visible: !root.settingsOpen && root.killStatusMsg !== ""
+          width: parent.width
+          implicitHeight: killStatusLbl.implicitHeight + Style.space(8)
+          radius: 3
+          color: Util.alpha(root.killStatusError ? root.cBad : root.cOk, 0.14)
+          border.width: 1
+          border.color: Util.alpha(root.killStatusError ? root.cBad : root.cOk, 0.45)
+
+          Text {
+            id: killStatusLbl
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.verticalCenter: parent.verticalCenter
+            anchors.leftMargin: Style.space(8)
+            anchors.rightMargin: Style.space(8)
+            textFormat: Text.PlainText; renderType: Text.NativeRendering
+            wrapMode: Text.WordWrap
+            text: root.killStatusMsg
+            color: root.killStatusError ? root.cBad : root.cOk
+            font.family: Style.font.family
+            font.pixelSize: Style.font.caption + 1
+          }
+        }
+
+        // TASK MANAGER VIEW
+        Column {
+          visible: !root.settingsOpen && root.taskManagerOpen
+          width: parent.width
+          spacing: Style.space(6)
+
+          // Filter input
+          Rectangle {
+            width: parent.width
+            height: Style.space(28)
+            radius: 3
+            color: Util.alpha(root.cInk, 0.04)
+            border.width: 1
+            border.color: taskSearchInput.activeFocus ? root.cAccent : root.cLine
+
+            TextInput {
+              id: taskSearchInput
+              anchors.left: parent.left
+              anchors.right: clearFilterBtn.visible ? clearFilterBtn.left : parent.right
+              anchors.verticalCenter: parent.verticalCenter
+              anchors.leftMargin: Style.space(8)
+              anchors.rightMargin: Style.space(6)
+              color: root.cInk
+              selectionColor: Util.alpha(root.cAccent, 0.35)
+              font.family: Style.font.family
+              font.pixelSize: Style.font.bodySmall
+              clip: true
+              text: root.taskFilter
+              onTextChanged: root.taskFilter = text
+            }
+
+            Text {
+              anchors.left: taskSearchInput.left
+              anchors.verticalCenter: parent.verticalCenter
+              visible: taskSearchInput.text.length === 0
+              textFormat: Text.PlainText; renderType: Text.NativeRendering
+              text: strings.t("filterProcs")
+              color: root.cMute
+              font.family: Style.font.family
+              font.pixelSize: Style.font.bodySmall
+            }
+
+            Rectangle {
+              id: clearFilterBtn
+              visible: taskSearchInput.text.length > 0
+              anchors.right: parent.right
+              anchors.rightMargin: Style.space(4)
+              anchors.verticalCenter: parent.verticalCenter
+              width: Style.space(18)
+              height: Style.space(18)
+              radius: 2
+              color: clearFilterArea.containsMouse ? Util.alpha(root.cInk, 0.1) : "transparent"
+
+              Text {
+                anchors.centerIn: parent
+                textFormat: Text.PlainText; renderType: Text.NativeRendering
+                text: "×"
+                color: root.cMute
+                font.family: Style.font.family
+                font.pixelSize: Style.font.bodySmall
+              }
+
+              MouseArea {
+                id: clearFilterArea
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: {
+                  taskSearchInput.text = ""
+                  root.taskFilter = ""
+                }
+              }
+            }
+          }
+
+          // Sort & count row
+          Row {
+            id: taskSortRow
+            width: parent.width
+            readonly property var tasksModel: root.filteredTasks()
+
+            Text {
+              textFormat: Text.PlainText; renderType: Text.NativeRendering
+              text: strings.t("procCountLabel").arg(taskSortRow.tasksModel.length)
+              color: root.cMute
+              font.family: Style.font.family
+              font.pixelSize: Style.font.caption
+              anchors.verticalCenter: parent.verticalCenter
+            }
+
+            Item { width: Math.max(0, parent.width - x - taskSortBtns.implicitWidth); height: 1 }
+
+            Row {
+              id: taskSortBtns
+              spacing: Style.space(4)
+              FlatBtn { label: strings.t("cpu"); active: root.taskSort === "cpu"; onClicked: root.taskSort = "cpu" }
+              FlatBtn { label: strings.t("mem"); active: root.taskSort === "mem"; onClicked: root.taskSort = "mem" }
+              FlatBtn { label: strings.t("pidLabel"); active: root.taskSort === "pid"; onClicked: root.taskSort = "pid" }
+              FlatBtn { label: strings.t("nameLabel"); active: root.taskSort === "name"; onClicked: root.taskSort = "name" }
+            }
+          }
+
+          Rectangle { width: parent.width; height: 1; color: root.cLine }
+
+          // Scrollable process list
+          ListView {
+            id: taskListView
+            width: parent.width
+            height: Style.space(340)
+            clip: true
+            boundsBehavior: Flickable.StopAtBounds
+            model: taskSortRow.tasksModel
+
+            delegate: Column {
+              width: taskListView.width
+
+              Rectangle {
+                visible: index > 0
+                width: parent.width
+                height: 1
+                color: root.cLine
+              }
+
+              Row {
+                width: parent.width
+                height: Style.space(26)
+                spacing: Style.space(6)
+                readonly property bool isArmed: root.armedPid === modelData.pid
+                readonly property int btnWidth: isArmed ? Style.space(48) : Style.space(22)
+
+                Row {
+                  width: parent.width - Style.space(44) - Style.space(44) - parent.btnWidth - Style.space(18)
+                  spacing: Style.space(6)
+                  clip: true
+                  anchors.verticalCenter: parent.verticalCenter
+
+                  Text {
+                    width: Math.min(implicitWidth, parent.width - Style.space(46))
+                    textFormat: Text.PlainText; renderType: Text.NativeRendering
+                    text: modelData.name
+                    color: root.cInk
+                    font.family: Style.font.family
+                    font.pixelSize: Style.font.bodySmall
+                    elide: Text.ElideRight
+                  }
+
+                  Text {
+                    textFormat: Text.PlainText; renderType: Text.NativeRendering
+                    text: modelData.pid
+                    color: root.cMute
+                    font.family: Style.font.family
+                    font.pixelSize: Style.font.caption
+                    anchors.baseline: parent.children[0].baseline
+                  }
+                }
+
+                Text {
+                  width: Style.space(44)
+                  horizontalAlignment: Text.AlignRight
+                  textFormat: Text.PlainText; renderType: Text.NativeRendering
+                  text: Commons.I18n.formatNumber(modelData.cpu, 1) + "%"
+                  color: root.taskSort === "cpu" ? root.cInk : root.cMute
+                  font.family: Style.font.family
+                  font.pixelSize: Style.font.bodySmall
+                  anchors.verticalCenter: parent.verticalCenter
+                }
+
+                Text {
+                  width: Style.space(44)
+                  horizontalAlignment: Text.AlignRight
+                  textFormat: Text.PlainText; renderType: Text.NativeRendering
+                  text: Commons.I18n.formatNumber(modelData.mem, 1) + "%"
+                  color: root.taskSort === "mem" ? root.cInk : root.cMute
+                  font.family: Style.font.family
+                  font.pixelSize: Style.font.bodySmall
+                  anchors.verticalCenter: parent.verticalCenter
+                }
+
+                Row {
+                  spacing: Style.space(4)
+                  anchors.verticalCenter: parent.verticalCenter
+
+                  Rectangle {
+                    visible: parent.parent.isArmed
+                    width: Style.space(22)
+                    height: Style.space(22)
+                    radius: 2
+                    color: tmForceArea.containsMouse ? root.cBad : Util.alpha(root.cBad, 0.2)
+                    border.width: 1
+                    border.color: root.cBad
+
+                    Text {
+                      anchors.centerIn: parent
+                      textFormat: Text.PlainText; renderType: Text.NativeRendering
+                      text: "-9"
+                      color: tmForceArea.containsMouse ? "#ffffff" : root.cBad
+                      font.family: Style.font.family
+                      font.pixelSize: Style.font.caption
+                    }
+
+                    MouseArea {
+                      id: tmForceArea
+                      anchors.fill: parent
+                      hoverEnabled: true
+                      cursorShape: Qt.PointingHandCursor
+                      onClicked: root.armOrKill(modelData.pid, modelData.name, true)
+                    }
+                  }
+
+                  Rectangle {
+                    width: Style.space(22)
+                    height: Style.space(22)
+                    radius: 2
+                    color: parent.parent.isArmed ? root.cBad : "transparent"
+                    border.width: 1
+                    border.color: parent.parent.isArmed ? root.cBad : (tmKillArea.containsMouse ? root.cBad : root.cLine)
+
+                    Text {
+                      anchors.centerIn: parent
+                      textFormat: Text.PlainText; renderType: Text.NativeRendering
+                      text: parent.parent.parent.isArmed ? "✓" : "×"
+                      color: parent.parent.parent.isArmed ? "#ffffff" : (tmKillArea.containsMouse ? root.cBad : root.cMute)
+                      font.family: Style.font.family
+                      font.pixelSize: Style.font.bodySmall
+                    }
+
+                    MouseArea {
+                      id: tmKillArea
+                      anchors.fill: parent
+                      hoverEnabled: true
+                      cursorShape: Qt.PointingHandCursor
+                      onClicked: function(mouse) {
+                        root.armOrKill(modelData.pid, modelData.name, (mouse.modifiers & Qt.ShiftModifier) !== 0)
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+
         // MAIN MONITOR VIEW
         Column {
-          visible: !root.settingsOpen
+          visible: !root.settingsOpen && !root.taskManagerOpen
           width: parent.width
           spacing: root.compactMode ? Style.space(6) : Style.space(8)
 
@@ -1587,14 +2013,17 @@ BarWidget {
                     width: parent.width
                     height: Style.space(26)
                     spacing: Style.space(8)
+                    readonly property bool isArmed: root.armedPid === modelData.pid
+                    readonly property int btnWidth: isArmed ? Style.space(48) : Style.space(22)
 
                     Row {
-                      width: parent.width - Style.space(70) - Style.space(44) - Style.space(22) - Style.space(24)
+                      width: parent.width - Style.space(70) - Style.space(44) - parent.btnWidth - Style.space(24)
                       spacing: Style.space(6)
                       clip: true
                       anchors.verticalCenter: parent.verticalCenter
 
                       Text {
+                        width: Math.min(implicitWidth, parent.width - Style.space(46))
                         textFormat: Text.PlainText; renderType: Text.NativeRendering
                         text: modelData.name
                         color: root.cInk
@@ -1638,31 +2067,64 @@ BarWidget {
                       anchors.verticalCenter: parent.verticalCenter
                     }
 
-                    Rectangle {
-                      readonly property bool isArmed: root.armedPid === modelData.pid
-                      width: Style.space(22)
-                      height: Style.space(22)
-                      radius: 2
-                      color: isArmed ? root.cBad : "transparent"
-                      border.width: 1
-                      border.color: isArmed ? root.cBad : (killArea.containsMouse ? root.cBad : root.cLine)
+                    Row {
+                      spacing: Style.space(4)
                       anchors.verticalCenter: parent.verticalCenter
+                      readonly property bool isArmed: root.armedPid === modelData.pid
 
-                      Text {
-                        anchors.centerIn: parent
-                        textFormat: Text.PlainText; renderType: Text.NativeRendering
-                        text: parent.isArmed ? "✓" : "×"
-                        color: parent.isArmed ? "#ffffff" : (killArea.containsMouse ? root.cBad : root.cMute)
-                        font.family: Style.font.family
-                        font.pixelSize: Style.font.bodySmall
+                      Rectangle {
+                        visible: parent.isArmed
+                        width: Style.space(22)
+                        height: Style.space(22)
+                        radius: 2
+                        color: forceKillArea.containsMouse ? root.cBad : Util.alpha(root.cBad, 0.2)
+                        border.width: 1
+                        border.color: root.cBad
+
+                        Text {
+                          anchors.centerIn: parent
+                          textFormat: Text.PlainText; renderType: Text.NativeRendering
+                          text: "-9"
+                          color: forceKillArea.containsMouse ? "#ffffff" : root.cBad
+                          font.family: Style.font.family
+                          font.pixelSize: Style.font.caption
+                        }
+
+                        MouseArea {
+                          id: forceKillArea
+                          anchors.fill: parent
+                          hoverEnabled: true
+                          cursorShape: Qt.PointingHandCursor
+                          onClicked: root.armOrKill(modelData.pid, modelData.name, true)
+                        }
                       }
 
-                      MouseArea {
-                        id: killArea
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: root.armOrKill(modelData.pid)
+                      Rectangle {
+                        width: Style.space(22)
+                        height: Style.space(22)
+                        radius: 2
+                        color: parent.isArmed ? root.cBad : "transparent"
+                        border.width: 1
+                        border.color: parent.isArmed ? root.cBad : (killArea.containsMouse ? root.cBad : root.cLine)
+
+                        Text {
+                          anchors.centerIn: parent
+                          textFormat: Text.PlainText; renderType: Text.NativeRendering
+                          text: parent.parent.isArmed ? "✓" : "×"
+                          color: parent.parent.isArmed ? "#ffffff" : (killArea.containsMouse ? root.cBad : root.cMute)
+                          font.family: Style.font.family
+                          font.pixelSize: Style.font.bodySmall
+                        }
+
+                        MouseArea {
+                          id: killArea
+                          anchors.fill: parent
+                          hoverEnabled: true
+                          cursorShape: Qt.PointingHandCursor
+                          onClicked: function(mouse) {
+                            root.armOrKill(modelData.pid, modelData.name, (mouse.modifiers & Qt.ShiftModifier) !== 0)
+                          }
+                        }
                       }
                     }
                   }
@@ -1687,8 +2149,8 @@ BarWidget {
 
           Row {
             spacing: Style.space(4)
-            Text { textFormat: Text.PlainText; renderType: Text.NativeRendering; text: "Space"; color: root.cInk; font.family: Style.font.family; font.pixelSize: Style.font.caption }
-            Text { textFormat: Text.PlainText; renderType: Text.NativeRendering; text: strings.t("hintSpace"); color: root.cMute; font.family: Style.font.family; font.pixelSize: Style.font.caption }
+            Text { textFormat: Text.PlainText; renderType: Text.NativeRendering; text: "T"; color: root.cInk; font.family: Style.font.family; font.pixelSize: Style.font.caption }
+            Text { textFormat: Text.PlainText; renderType: Text.NativeRendering; text: strings.t("hintTasks"); color: root.cMute; font.family: Style.font.family; font.pixelSize: Style.font.caption }
           }
 
           Row {
