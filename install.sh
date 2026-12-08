@@ -96,6 +96,12 @@ install_item "$DOTFILES_DIR/.zshrc" "$HOME/.zshrc"
 install_item "$DOTFILES_DIR/.p10k.zsh" "$HOME/.p10k.zsh"
 install_item "$DOTFILES_DIR/bin/download" "$HOME/.local/bin/download"
 install_item "$DOTFILES_DIR/bin/toggle-bar-style" "$HOME/.local/bin/toggle-bar-style"
+install_item "$DOTFILES_DIR/bin/hypr-zoom" "$HOME/.local/bin/hypr-zoom"
+install_item "$DOTFILES_DIR/bin/hypr-zoom-load" "$HOME/.local/bin/hypr-zoom-load"
+install_item "$DOTFILES_DIR/bin/hypr-zoom-rebuild" "$HOME/.local/bin/hypr-zoom-rebuild"
+install_item "$DOTFILES_DIR/bin/hypr-zoom-uninstall" "$HOME/.local/bin/hypr-zoom-uninstall"
+mkdir -p "$HOME/.local/src"
+install_item "$DOTFILES_DIR/plugins/hypr-zoom-pan" "$HOME/.local/src/hypr-zoom-pan"
 install_item "$DOTFILES_DIR/.zfunc/_download" "$HOME/.zfunc/_download"
 install_item "$DOTFILES_DIR/.config/hypr" "$HOME/.config/hypr"
 install_item "$NOTIFICATION_PLUGIN" "$NOTIFICATION_PLUGIN_TARGET"
@@ -106,8 +112,31 @@ install_item "$STATS_PLUGIN" "$STATS_PLUGIN_TARGET"
 # Ensure scripts have execute permissions
 chmod +x "$DOTFILES_DIR/bin/download" "$HOME/.local/bin/download"
 chmod +x "$DOTFILES_DIR/bin/toggle-bar-style" "$HOME/.local/bin/toggle-bar-style"
+chmod +x "$DOTFILES_DIR/bin/hypr-zoom" "$HOME/.local/bin/hypr-zoom"
+chmod +x "$DOTFILES_DIR/bin/hypr-zoom-load" "$HOME/.local/bin/hypr-zoom-load"
+chmod +x "$DOTFILES_DIR/bin/hypr-zoom-rebuild" "$HOME/.local/bin/hypr-zoom-rebuild"
+chmod +x "$DOTFILES_DIR/bin/hypr-zoom-uninstall" "$HOME/.local/bin/hypr-zoom-uninstall"
 chmod +x "$NOTIFICATION_PLUGIN/manage.py" "$NOTIFICATION_PLUGIN_TARGET/manage.py"
 chmod +x "$CALENDAR_PLUGIN/manage.py" "$CALENDAR_PLUGIN_TARGET/manage.py"
+
+# Build hypr-zoom-pan plugin if prerequisites are available
+if [[ -d "$HOME/.local/src/hypr-zoom-pan" ]]; then
+  if command -v cmake >/dev/null 2>&1 && \
+     command -v pkg-config >/dev/null 2>&1 && \
+     pkg-config --exists hyprland 2>/dev/null && \
+     (command -v g++ >/dev/null 2>&1 || command -v clang++ >/dev/null 2>&1 || command -v c++ >/dev/null 2>&1); then
+    info "Building hypr-zoom-pan plugin..."
+    if cmake -S "$HOME/.local/src/hypr-zoom-pan" -B "$HOME/.local/src/hypr-zoom-pan/build" >/dev/null && \
+       cmake --build "$HOME/.local/src/hypr-zoom-pan/build" -j"$(nproc)" >/dev/null && \
+       cmake --install "$HOME/.local/src/hypr-zoom-pan/build" >/dev/null; then
+      ok "Built and installed hypr-zoom-pan.so -> $HOME/.local/lib/hypr-zoom-pan/"
+    else
+      warn "hypr-zoom-pan build failed; skipping plugin build (run hypr-zoom-rebuild later)."
+    fi
+  else
+    warn "Missing build prerequisites (cmake, pkg-config, hyprland headers, or C++ compiler); skipping hypr-zoom-pan build."
+  fi
+fi
 
 # Enable Omarchy shell plugin if running on Omarchy
 if command -v omarchy >/dev/null 2>&1; then
