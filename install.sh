@@ -142,13 +142,15 @@ fi
 if command -v omarchy >/dev/null 2>&1; then
   info "Rescanning Omarchy shell plugins..."
   omarchy-shell shell rescanPlugins >/dev/null 2>&1 || true
-  info "Enabling Omarchy shell plugin user.calendar-panel..."
-  if ! omarchy plugin enable user.calendar-panel >/dev/null 2>&1; then
+  info "Enabling Omarchy shell plugin user.custom-bar..."
+  if ! omarchy plugin enable user.custom-bar >/dev/null 2>&1; then
     if [[ -f "$HOME/.config/omarchy/shell.json" ]] && command -v jq >/dev/null 2>&1; then
       tmp_cfg=$(mktemp)
-      jq '.bar.id = "user.calendar-panel"' "$HOME/.config/omarchy/shell.json" > "$tmp_cfg" && mv "$tmp_cfg" "$HOME/.config/omarchy/shell.json"
+      jq '.bar.id = "user.custom-bar"' "$HOME/.config/omarchy/shell.json" > "$tmp_cfg" && mv "$tmp_cfg" "$HOME/.config/omarchy/shell.json"
     fi
   fi
+  info "Enabling Omarchy shell plugin user.calendar-panel..."
+  omarchy bar put user.calendar-panel --section center --index 0 >/dev/null 2>&1 || true
   info "Enabling Omarchy shell plugin user.notification-center..."
   omarchy plugin enable user.notification-center --section right --before omarchy.power >/dev/null 2>&1 || true
   info "Enabling Omarchy shell plugin io.github.shrobin13.global-window-tree..."

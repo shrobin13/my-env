@@ -11,7 +11,7 @@ fi
 
 current_bar=$(jq -r '.bar.id // "omarchy.bar"' "$CONFIG_FILE")
 
-if [[ "$current_bar" == "user.calendar-panel" ]]; then
+if [[ "$current_bar" == "user.custom-bar" ]]; then
   # Switch to stock bar
   tmp=$(mktemp)
   jq 'del(.bar.id)' "$CONFIG_FILE" > "$tmp" && mv "$tmp" "$CONFIG_FILE"
@@ -20,9 +20,9 @@ if [[ "$current_bar" == "user.calendar-panel" ]]; then
 else
   # Switch to new custom bar
   tmp=$(mktemp)
-  jq '.bar.id = "user.calendar-panel"' "$CONFIG_FILE" > "$tmp" && mv "$tmp" "$CONFIG_FILE"
-  label="Active: Redesigned Calendar Panel Bar"
-  echo "Switched to custom Calendar Panel bar"
+  jq '.bar.id = "user.custom-bar"' "$CONFIG_FILE" > "$tmp" && mv "$tmp" "$CONFIG_FILE"
+  label="Active: Custom Floating Bar"
+  echo "Switched to custom Floating Bar"
 fi
 
 if command -v omarchy >/dev/null 2>&1; then
