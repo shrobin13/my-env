@@ -396,11 +396,133 @@ function mergeEventsMaps(mapList) {
   return merged;
 }
 
+function offsetDateKey(baseKey, deltaDays) {
+  var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(baseKey || "").trim());
+  var dt = m
+    ? new Date(parseInt(m[1], 10), parseInt(m[2], 10) - 1, parseInt(m[3], 10))
+    : new Date();
+  dt.setDate(dt.getDate() + (deltaDays || 0));
+  return keyForDate(dt);
+}
+
+function parseTasksJson(rawText) {
+  var text = String(rawText || "").trim();
+  if (!text) return [];
+  try {
+    var parsed = JSON.parse(text);
+    var arr = Array.isArray(parsed) ? parsed : (parsed && Array.isArray(parsed.tasks) ? parsed.tasks : []);
+    var out = [];
+    for (var i = 0; i < arr.length; i++) {
+      var t = arr[i];
+      if (!t || !t.id) continue;
+      out.push({
+        id: String(t.id),
+        title: String(t.title || "Untitled task"),
+        dueDate: String(t.dueDate || ""),
+        time: String(t.time || ""),
+        priority: String(t.priority || "normal"),
+        done: !!t.done,
+        createdAt: String(t.createdAt || "")
+      });
+    }
+    return out;
+  } catch (e) {
+    return [];
+  }
+}
+
+function _prioRank(prio) {
+  if (prio === "high") return 0;
+  if (prio === "normal") return 1;
+  return 2;
+}
+
+function _sortTasks(list) {
+  list.sort(function(a, b) {
+    if (a.done !== b.done) return a.done ? 1 : -1;
+    var da = a.dueDate || "9999-99-99";
+    var db = b.dueDate || "9999-99-99";
+    if (da !== db) return da < db ? -1 : 1;
+    var ta = a.time || "99:99";
+    var tb = b.time || "99:99";
+    if (ta !== tb) return ta < tb ? -1 : 1;
+    return _prioRank(a.priority) - _prioRank(b.priority);
+  });
+  return list;
+}
+
+function tasksForDate(tasks, targetKey) {
+  var out = [];
+  if (!Array.isArray(tasks) || !targetKey) return out;
+  for (var i = 0; i < tasks.length; i++) {
+    if (tasks[i].dueDate === targetKey) out.push(tasks[i]);
+  }
+  return _sortTasks(out);
+}
+
+function taskDatesMap(tasks) {
+  var map = {};
+  if (!Array.isArray(tasks)) return map;
+  for (var i = 0; i < tasks.length; i++) {
+    var t = tasks[i];
+    if (!t.dueDate) continue;
+    if (!map[t.dueDate]) map[t.dueDate] = { pending: 0, done: 0 };
+    if (t.done) map[t.dueDate].done += 1;
+    else map[t.dueDate].pending += 1;
+  }
+  return map;
+}
+
+function groupTasksByBucket(tasks, todayKey, filterMode) {
+  var past = [];
+  var present = [];
+  var future = [];
+  var done = [];
+  var activeCount = 0;
+  var doneCount = 0;
+
+  var list = Array.isArray(tasks) ? tasks : [];
+  for (var i = 0; i < list.length; i++) {
+    var t = list[i];
+    if (t.done) {
+      doneCount += 1;
+      if (filterMode !== "active") done.push(t);
+    } else {
+      activeCount += 1;
+      if (filterMode === "done") continue;
+      if (t.dueDate && t.dueDate < todayKey) past.push(t);
+      else if (t.dueDate === todayKey) present.push(t);
+      else future.push(t);
+    }
+  }
+
+  _sortTasks(past);
+  _sortTasks(present);
+  _sortTasks(future);
+  _sortTasks(done);
+
+  return {
+    past: past,
+    present: present,
+    future: future,
+    done: done,
+    counts: {
+      past: past.length,
+      present: present.length,
+      future: future.length,
+      active: activeCount,
+      done: doneCount,
+      total: list.length
+    }
+  };
+}
+
 if (typeof module !== "undefined" && module.exports) {
   module.exports = {
     pad2: pad2,
     dateKey: dateKey,
     keyForDate: keyForDate,
+    offsetDateKey: offsetDateKey,
     isLeapYear: isLeapYear,
     daysInYear: daysInYear,
     dayOfYear: dayOfYear,
@@ -419,6 +541,10 @@ if (typeof module !== "undefined" && module.exports) {
     parseIcsDate: parseIcsDate,
     parseIcs: parseIcs,
     mergeEventsMaps: mergeEventsMaps,
+    parseTasksJson: parseTasksJson,
+    tasksForDate: tasksForDate,
+    taskDatesMap: taskDatesMap,
+    groupTasksByBucket: groupTasksByBucket,
     WEEKDAY_NAMES_FULL: WEEKDAY_NAMES_FULL,
     WEEKDAY_NAMES_SHORT: WEEKDAY_NAMES_SHORT,
     MONTH_NAMES_FULL: MONTH_NAMES_FULL,

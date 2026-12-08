@@ -26,7 +26,7 @@ PanelWindow {
   readonly property string manageScript: pluginDir + "/manage.py"
   readonly property string settingsFilePath: pluginDir + "/settings.json"
   readonly property string defaultLocalIcsPath: dataHome + "/omarchy/calendar/events.ics"
-  readonly property string googleCachePath: stateHome + "/omarchy/calendar/google.ics"
+  readonly property string defaultTasksPath: dataHome + "/omarchy/calendar/tasks.json"
 
   // Track theme colors from Commons.Color with dark-green fallbacks
   readonly property color themeBg: Commons.Color.background ? Commons.Color.background : "#0b1a14"
@@ -64,20 +64,26 @@ PanelWindow {
   property int viewMonth: today.getMonth() // 0-11
   property string selectedDateKey: Model.keyForDate(today)
   property var localEventsMap: ({})
-  property var googleEventsMap: ({})
-  readonly property var eventsMap: Model.mergeEventsMaps([localEventsMap, googleEventsMap])
+  readonly property var eventsMap: localEventsMap
+  property var tasksList: []
+  readonly property var taskDates: Model.taskDatesMap(tasksList)
   property string statusHint: ""
   property real wheelAccum: 0
-  property string rightMode: "agenda" // "agenda" | "new-event" | "settings"
-  property bool syncingGoogle: false
+  property string rightMode: "agenda" // "agenda" | "all-tasks" | "new-event"
+  property string taskFilterMode: "all" // "all" | "active" | "done"
+  property string newItemKind: "task" // "task" | "event"
+  property string newTaskPriority: "normal" // "low" | "normal" | "high"
 
-  readonly property bool hasGoogleCalendar: !!(settings && settings.googleCalendarUrl && String(settings.googleCalendarUrl).trim() !== "")
   readonly property string activeLocalIcsPath: (settings && settings.icsPath && String(settings.icsPath).trim() !== "")
     ? String(settings.icsPath).trim()
     : defaultLocalIcsPath
 
+  readonly property string activeTasksPath: (settings && settings.tasksPath && String(settings.tasksPath).trim() !== "")
+    ? String(settings.tasksPath).trim()
+    : defaultTasksPath
+
   // Track whether any text input is focused so letter shortcuts don't hijack typing
-  readonly property bool isInputActive: titleInput.activeFocus || startInput.activeFocus || endInput.activeFocus || googleUrlInput.activeFocus
+  readonly property bool isInputActive: titleInput.activeFocus || dueDateInput.activeFocus || startInput.activeFocus || endInput.activeFocus
 
   // Timer & Focus wiring
   property int timerSeconds: 0
@@ -115,7 +121,6 @@ PanelWindow {
     rightMode = "agenda"
     statusHint = ""
     loadEvents()
-    if (hasGoogleCalendar) syncGoogleCalendar(true)
     if (bar && typeof bar.requestPopout === "function") {
       bar.requestPopout(panelWindow)
     }
@@ -167,18 +172,24 @@ PanelWindow {
     selectedDateKey = key
   }
 
-  function openNewEventForm() {
+  function openNewEventForm(defaultKind) {
+    newItemKind = (defaultKind === "event") ? "event" : "task"
+    newTaskPriority = "normal"
     titleInput.text = ""
+    dueDateInput.text = selectedDateKey
     startInput.text = ""
     endInput.text = ""
     rightMode = "new-event"
     Qt.callLater(function() { titleInput.forceActiveFocus() })
   }
 
-  function openSettingsView() {
-    googleUrlInput.text = (settings && settings.googleCalendarUrl) ? String(settings.googleCalendarUrl) : ""
-    rightMode = "settings"
-    Qt.callLater(function() { googleUrlInput.forceActiveFocus() })
+  function toggleAllTasksView() {
+    if (rightMode === "all-tasks") {
+      cancelSubMode()
+    } else {
+      rightMode = "all-tasks"
+      Qt.callLater(function() { keyHandler.forceActiveFocus() })
+    }
   }
 
   function cancelSubMode() {
@@ -186,26 +197,50 @@ PanelWindow {
     Qt.callLater(function() { keyHandler.forceActiveFocus() })
   }
 
-  function saveNewEvent() {
+  function saveNewItem() {
     var t = titleInput.text.trim()
     if (!t) {
-      showHint("Please enter an event title")
+      showHint("Please enter a title")
       return
     }
-    addEventProc.command = [
-      "python3", manageScript, "add-event",
-      selectedDateKey, t, startInput.text.trim(), endInput.text.trim(), activeLocalIcsPath
-    ]
-    addEventProc.running = true
+    var targetDate = dueDateInput.text.trim() || selectedDateKey
+    if (newItemKind === "event") {
+      addEventProc.command = [
+        "python3", manageScript, "add-event",
+        targetDate, t, startInput.text.trim(), endInput.text.trim(), activeLocalIcsPath
+      ]
+      addEventProc.running = true
+    } else {
+      addTaskProc.command = [
+        "python3", manageScript, "add-task",
+        targetDate, t, startInput.text.trim(), newTaskPriority, activeTasksPath
+      ]
+      addTaskProc.running = true
+    }
   }
 
-  function openInGoogleCalendar() {
-    openGoogleProc.command = [
-      "python3", manageScript, "open-google-create",
-      selectedDateKey, titleInput.text.trim(), startInput.text.trim(), endInput.text.trim()
-    ]
-    openGoogleProc.running = true
-    showHint("Opened Google Calendar in browser")
+  function toggleTask(taskId) {
+    if (!taskId || toggleTaskProc.running) return
+    toggleTaskProc.command = ["python3", manageScript, "toggle-task", taskId, activeTasksPath]
+    toggleTaskProc.running = true
+  }
+
+  function moveTaskToToday(taskId) {
+    if (!taskId || setTaskDateProc.running) return
+    setTaskDateProc.command = ["python3", manageScript, "set-task-date", taskId, todayKey, activeTasksPath]
+    setTaskDateProc.running = true
+  }
+
+  function deleteTask(taskId) {
+    if (!taskId || deleteTaskProc.running) return
+    deleteTaskProc.command = ["python3", manageScript, "delete-task", taskId, activeTasksPath]
+    deleteTaskProc.running = true
+  }
+
+  function clearDoneTasks() {
+    if (clearDoneProc.running) return
+    clearDoneProc.command = ["python3", manageScript, "clear-done-tasks", activeTasksPath]
+    clearDoneProc.running = true
   }
 
   function deleteLocalEvent(uid) {
@@ -214,27 +249,8 @@ PanelWindow {
     deleteEventProc.running = true
   }
 
-  function saveGoogleSettings(urlVal) {
-    var clean = String(urlVal || "").trim()
-    if (clean !== "" && clean.indexOf("https://") !== 0) {
-      showHint("URL must start with https://")
-      return
-    }
-    saveSettingsProc.pendingUrl = clean
-    saveSettingsProc.command = ["python3", manageScript, "save-settings", settingsFilePath, clean]
-    saveSettingsProc.running = true
-  }
-
-  function syncGoogleCalendar(silent) {
-    if (syncProc.running) return
-    syncProc.silentMode = !!silent
-    syncingGoogle = true
-    syncProc.command = ["python3", manageScript, "sync-google", settingsFilePath]
-    syncProc.running = true
-  }
-
   function triggerNewEvent() {
-    openNewEventForm()
+    openNewEventForm("task")
   }
 
   function toggleFocus() {
@@ -248,7 +264,7 @@ PanelWindow {
 
   function loadEvents() {
     localIcsFile.reload()
-    googleIcsFile.reload()
+    tasksFile.reload()
   }
 
   function reparseLocal() {
@@ -260,18 +276,13 @@ PanelWindow {
     })
   }
 
-  function reparseGoogle() {
-    var is24h = !!(settings && settings.clock24h)
-    googleEventsMap = Model.parseIcs(googleIcsFile.text(), {
-      color: colorEventSecondary,
-      source: "google",
-      is24h: is24h
-    })
+  function reparseTasks() {
+    tasksList = Model.parseTasksJson(tasksFile.text())
   }
 
   onSettingsChanged: {
     reparseLocal()
-    reparseGoogle()
+    reparseTasks()
   }
 
   FileView {
@@ -285,13 +296,13 @@ PanelWindow {
   }
 
   FileView {
-    id: googleIcsFile
-    path: panelWindow.googleCachePath
+    id: tasksFile
+    path: panelWindow.activeTasksPath
     watchChanges: true
     printErrors: false
     onFileChanged: reload()
-    onLoaded: panelWindow.reparseGoogle()
-    onLoadFailed: panelWindow.googleEventsMap = ({})
+    onLoaded: panelWindow.reparseTasks()
+    onLoadFailed: panelWindow.tasksList = []
   }
 
   Process {
@@ -327,12 +338,7 @@ PanelWindow {
   }
 
   Process {
-    id: openGoogleProc
-  }
-
-  Process {
-    id: saveSettingsProc
-    property string pendingUrl: ""
+    id: addTaskProc
     stderr: StdioCollector {
       onStreamFinished: {
         if (text && text.trim()) {
@@ -345,49 +351,49 @@ PanelWindow {
     }
     onExited: function(code) {
       if (code === 0) {
-        if (pendingUrl !== "") {
-          panelWindow.syncGoogleCalendar(false)
-        } else {
-          panelWindow.googleEventsMap = ({})
-          panelWindow.syncGoogleCalendar(true)
-          panelWindow.showHint("Google Calendar cleared")
-        }
+        tasksFile.reload()
         panelWindow.rightMode = "agenda"
+        panelWindow.showHint("Task saved")
         Qt.callLater(function() { keyHandler.forceActiveFocus() })
       }
     }
   }
 
   Process {
-    id: syncProc
-    property bool silentMode: false
-    property string lastErr: ""
-    stderr: StdioCollector {
-      onStreamFinished: syncProc.lastErr = text ? text.trim() : ""
-    }
+    id: toggleTaskProc
     onExited: function(code) {
-      panelWindow.syncingGoogle = false
-      if (code === 0) {
-        googleIcsFile.reload()
-        if (!silentMode) panelWindow.showHint("Google Calendar synced")
-      } else if (!silentMode) {
-        var msg = "Failed to sync Google Calendar"
-        try {
-          var obj = JSON.parse(syncProc.lastErr)
-          if (obj && obj.error) msg = obj.error
-        } catch (e) {}
-        panelWindow.showHint(msg)
-      }
-      syncProc.lastErr = ""
+      if (code === 0) tasksFile.reload()
     }
   }
 
-  // Periodic background Google Calendar refresh
-  Timer {
-    interval: Math.max(60000, ((panelWindow.settings && panelWindow.settings.autoSyncMinutes) ? Number(panelWindow.settings.autoSyncMinutes) : 15) * 60000)
-    running: panelWindow.hasGoogleCalendar
-    repeat: true
-    onTriggered: panelWindow.syncGoogleCalendar(true)
+  Process {
+    id: setTaskDateProc
+    onExited: function(code) {
+      if (code === 0) {
+        tasksFile.reload()
+        panelWindow.showHint("Moved to Today")
+      }
+    }
+  }
+
+  Process {
+    id: deleteTaskProc
+    onExited: function(code) {
+      if (code === 0) {
+        tasksFile.reload()
+        panelWindow.showHint("Task removed")
+      }
+    }
+  }
+
+  Process {
+    id: clearDoneProc
+    onExited: function(code) {
+      if (code === 0) {
+        tasksFile.reload()
+        panelWindow.showHint("Cleared completed tasks")
+      }
+    }
   }
 
   Timer {
@@ -473,7 +479,10 @@ PanelWindow {
         panelWindow.goToToday()
         event.accepted = true
       } else if (event.key === Qt.Key_N) {
-        panelWindow.openNewEventForm()
+        panelWindow.openNewEventForm("task")
+        event.accepted = true
+      } else if (event.key === Qt.Key_A) {
+        panelWindow.toggleAllTasksView()
         event.accepted = true
       } else if (event.key === Qt.Key_Escape) {
         if (panelWindow.rightMode !== "agenda") panelWindow.cancelSubMode()
@@ -607,7 +616,7 @@ PanelWindow {
           }
         }
 
-        // Right navigation + Google Calendar Settings buttons (44px tall, radius 2)
+        // Right navigation + All Tasks toggle buttons (44px tall, radius 2)
         RowLayout {
           spacing: 6
 
@@ -707,66 +716,41 @@ PanelWindow {
             }
           }
 
-          // Sync Google Calendar button (visible when Google Calendar URL is configured)
+          // All Tasks Toggle Button (Past / Present / Future)
           Rectangle {
-            visible: panelWindow.hasGoogleCalendar
-            Accessible.name: "Sync Google Calendar"
+            id: allTasksToggleBtn
+            Accessible.name: "Toggle all tasks"
             activeFocusOnTab: true
-            width: 44
             height: 44
+            width: allTasksRow.implicitWidth + 20
             radius: 2
-            color: syncMa.containsMouse ? panelWindow.colorSurfaceHover : panelWindow.colorSurface
+            readonly property var taskCounts: Model.groupTasksByBucket(panelWindow.tasksList, panelWindow.todayKey, "all").counts
+            color: allTasksMa.containsMouse ? panelWindow.colorSurfaceHover : (panelWindow.rightMode === "all-tasks" ? panelWindow.colorAccentMint : panelWindow.colorSurface)
             border.width: activeFocus ? 2 : 1
-            border.color: (activeFocus || syncMa.containsMouse) ? panelWindow.colorBorderAccent : panelWindow.colorButtonBorder
+            border.color: (activeFocus || allTasksMa.containsMouse) ? panelWindow.colorBorderAccent : panelWindow.colorButtonBorder
 
-            Text {
-              textFormat: Text.PlainText
+            Keys.onReturnPressed: panelWindow.toggleAllTasksView()
+
+            RowLayout {
+              id: allTasksRow
               anchors.centerIn: parent
-              font.family: panelWindow.fontFamily
-              font.pixelSize: 15
-              font.bold: true
-              color: panelWindow.syncingGoogle ? panelWindow.colorAccentMint : panelWindow.colorPrimaryText
-              text: panelWindow.syncingGoogle ? "…" : "↻"
-            }
-            MouseArea {
-              id: syncMa
-              anchors.fill: parent
-              hoverEnabled: true
-              cursorShape: Qt.PointingHandCursor
-              onClicked: panelWindow.syncGoogleCalendar(false)
-            }
-          }
+              spacing: 6
 
-          // Calendar Settings / Google Calendar Setup button
-          Rectangle {
-            Accessible.name: "Calendar settings"
-            activeFocusOnTab: true
-            width: 44
-            height: 44
-            radius: 2
-            color: settingsMa.containsMouse ? panelWindow.colorSurfaceHover : (panelWindow.rightMode === "settings" ? panelWindow.colorAccentMint : panelWindow.colorSurface)
-            border.width: activeFocus ? 2 : 1
-            border.color: (activeFocus || settingsMa.containsMouse) ? panelWindow.colorBorderAccent : panelWindow.colorButtonBorder
-
-            Keys.onReturnPressed: panelWindow.rightMode === "settings" ? panelWindow.cancelSubMode() : panelWindow.openSettingsView()
-
-            Text {
-              textFormat: Text.PlainText
-              anchors.centerIn: parent
-              font.family: panelWindow.fontFamily
-              font.pixelSize: 15
-              color: panelWindow.rightMode === "settings" ? panelWindow.colorTextOnAccent : panelWindow.colorPrimaryText
-              text: "⚙"
-            }
-            MouseArea {
-              id: settingsMa
-              anchors.fill: parent
-              hoverEnabled: true
-              cursorShape: Qt.PointingHandCursor
-              onClicked: {
-                if (panelWindow.rightMode === "settings") panelWindow.cancelSubMode()
-                else panelWindow.openSettingsView()
+              Text {
+                textFormat: Text.PlainText
+                font.family: panelWindow.fontFamily
+                font.pixelSize: 13
+                font.bold: true
+                color: panelWindow.rightMode === "all-tasks" ? panelWindow.colorTextOnAccent : panelWindow.colorPrimaryText
+                text: "☑ Tasks" + (allTasksToggleBtn.taskCounts.active > 0 ? (" (" + allTasksToggleBtn.taskCounts.active + ")") : "")
               }
+            }
+            MouseArea {
+              id: allTasksMa
+              anchors.fill: parent
+              hoverEnabled: true
+              cursorShape: Qt.PointingHandCursor
+              onClicked: panelWindow.toggleAllTasksView()
             }
           }
         }
@@ -969,6 +953,8 @@ PanelWindow {
                       readonly property bool inMonth: modelData.inMonth
                       readonly property bool isWeekend: modelData.weekend
                       readonly property bool hasEvents: modelData.hasEvents
+                      readonly property var dayTaskInfo: panelWindow.taskDates[modelData.key] || null
+                      readonly property bool hasPendingTasks: !!(dayTaskInfo && dayTaskInfo.pending > 0)
 
                       color: isToday
                         ? panelWindow.colorAccentMint
@@ -996,16 +982,29 @@ PanelWindow {
                         text: String(dayCell.modelData.day)
                       }
 
-                      // Event indicator dot (radius <= 2)
-                      Rectangle {
-                        visible: dayCell.hasEvents
+                      // Event & Task indicator dots (radius <= 2)
+                      Row {
+                        visible: dayCell.hasEvents || dayCell.hasPendingTasks
                         anchors.bottom: parent.bottom
                         anchors.bottomMargin: 4
                         anchors.horizontalCenter: parent.horizontalCenter
-                        width: 4
-                        height: 4
-                        radius: 2
-                        color: dayCell.isToday ? panelWindow.colorTextOnAccent : panelWindow.colorEventDot
+                        spacing: 3
+
+                        Rectangle {
+                          visible: dayCell.hasPendingTasks
+                          width: 4
+                          height: 4
+                          radius: 2
+                          color: dayCell.isToday ? panelWindow.colorTextOnAccent : panelWindow.colorAccentMint
+                        }
+
+                        Rectangle {
+                          visible: dayCell.hasEvents
+                          width: 4
+                          height: 4
+                          radius: 2
+                          color: dayCell.isToday ? panelWindow.colorTextOnAccent : panelWindow.colorEventDot
+                        }
                       }
 
                       MouseArea {
@@ -1054,6 +1053,134 @@ PanelWindow {
               readonly property var todayEvents: panelWindow.eventsMap[panelWindow.todayKey] || []
               readonly property var tomorrowEvents: panelWindow.eventsMap[panelWindow.tomorrowKey] || []
               readonly property var selectedEvents: panelWindow.eventsMap[panelWindow.selectedDateKey] || []
+              readonly property var selectedTasks: Model.tasksForDate(panelWindow.tasksList, panelWindow.selectedDateKey)
+
+              // Selected date's tasks (always shown when tasks exist for that date)
+              ColumnLayout {
+                Layout.fillWidth: true
+                spacing: 6
+                visible: agendaColumn.selectedTasks.length > 0
+
+                Text {
+                  textFormat: Text.PlainText
+                  font.family: panelWindow.fontFamily
+                  font.pixelSize: 12
+                  font.bold: true
+                  font.letterSpacing: 1.2
+                  color: panelWindow.colorAccentMint
+                  text: "TASKS · " + (agendaColumn.isDefaultDay ? "TODAY" : panelWindow.selectedDateKey)
+                }
+
+                Repeater {
+                  model: agendaColumn.selectedTasks
+                  delegate: Rectangle {
+                    id: agTaskCard
+                    required property var modelData
+                    Layout.fillWidth: true
+                    implicitHeight: agTaskRow.implicitHeight + 12
+                    radius: 2
+                    color: panelWindow.colorCardBg
+                    border.width: 1
+                    border.color: panelWindow.colorButtonBorder
+                    opacity: modelData.done ? 0.6 : 1.0
+
+                    Rectangle {
+                      anchors.left: parent.left
+                      anchors.top: parent.top
+                      anchors.bottom: parent.bottom
+                      width: 3
+                      color: agTaskCard.modelData.priority === "high" ? "#e5626f"
+                        : (agTaskCard.modelData.priority === "low" ? panelWindow.colorDimText : panelWindow.colorAccentMint)
+                    }
+
+                    RowLayout {
+                      id: agTaskRow
+                      anchors.left: parent.left
+                      anchors.right: parent.right
+                      anchors.verticalCenter: parent.verticalCenter
+                      anchors.leftMargin: 10
+                      anchors.rightMargin: 8
+                      spacing: 8
+
+                      Rectangle {
+                        width: 16
+                        height: 16
+                        radius: 2
+                        color: agTaskCard.modelData.done ? panelWindow.colorAccentMint : "transparent"
+                        border.width: 1
+                        border.color: agTaskCard.modelData.done ? panelWindow.colorAccentMint : panelWindow.colorSecondaryText
+
+                        Text {
+                          anchors.centerIn: parent
+                          textFormat: Text.PlainText
+                          font.family: panelWindow.fontFamily
+                          font.pixelSize: 11
+                          font.bold: true
+                          color: panelWindow.colorTextOnAccent
+                          visible: agTaskCard.modelData.done
+                          text: "✓"
+                        }
+
+                        MouseArea {
+                          anchors.fill: parent
+                          cursorShape: Qt.PointingHandCursor
+                          onClicked: panelWindow.toggleTask(agTaskCard.modelData.id)
+                        }
+                      }
+
+                      ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: 1
+
+                        Text {
+                          Layout.fillWidth: true
+                          textFormat: Text.PlainText
+                          font.family: panelWindow.fontFamily
+                          font.pixelSize: 12
+                          font.bold: !agTaskCard.modelData.done
+                          font.strikeout: agTaskCard.modelData.done
+                          color: panelWindow.colorPrimaryText
+                          text: agTaskCard.modelData.title
+                          elide: Text.ElideRight
+                        }
+
+                        Text {
+                          visible: !!agTaskCard.modelData.time
+                          textFormat: Text.PlainText
+                          font.family: panelWindow.fontFamily
+                          font.pixelSize: 10
+                          color: panelWindow.colorSecondaryText
+                          text: agTaskCard.modelData.time
+                        }
+                      }
+
+                      Rectangle {
+                        width: 18
+                        height: 18
+                        radius: 2
+                        color: agTaskDelMa.containsMouse ? panelWindow.colorSurfaceHover : "transparent"
+
+                        Text {
+                          anchors.centerIn: parent
+                          textFormat: Text.PlainText
+                          font.family: panelWindow.fontFamily
+                          font.pixelSize: 11
+                          color: panelWindow.colorDimText
+                          text: "×"
+                        }
+
+                        MouseArea {
+                          id: agTaskDelMa
+                          anchors.fill: parent
+                          hoverEnabled: true
+                          cursorShape: Qt.PointingHandCursor
+                          onClicked: panelWindow.deleteTask(agTaskCard.modelData.id)
+                        }
+                      }
+                    }
+                  }
+                }
+              }
 
               // Selected day (not today)
               ColumnLayout {
@@ -1406,55 +1533,72 @@ PanelWindow {
                   }
                 }
 
-                // Subtle Google Calendar quick connect banner when unconfigured
-                Rectangle {
-                  Layout.fillWidth: true
-                  height: 30
-                  visible: !panelWindow.hasGoogleCalendar
-                  radius: 2
-                  color: connectGcalMa.containsMouse ? panelWindow.colorSurfaceHover : "transparent"
-                  border.width: 1
-                  border.color: panelWindow.colorBorderNormal
-
-                  Text {
-                    textFormat: Text.PlainText
-                    anchors.centerIn: parent
-                    font.family: panelWindow.fontFamily
-                    font.pixelSize: 11
-                    color: panelWindow.colorEventSecondary
-                    text: "+ Connect Google Calendar"
-                  }
-
-                  MouseArea {
-                    id: connectGcalMa
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: panelWindow.openSettingsView()
-                  }
-                }
               }
             }
           }
 
           // ==========================================
-          // MODE B: INLINE "+ NEW EVENT" FORM
+          // MODE B: INLINE "+ NEW TASK / EVENT" FORM
           // ==========================================
           ColumnLayout {
             visible: panelWindow.rightMode === "new-event"
             Layout.fillWidth: true
             Layout.fillHeight: true
             Layout.minimumHeight: 240
-            spacing: 10
+            spacing: 8
 
-            Text {
-              textFormat: Text.PlainText
-              font.family: panelWindow.fontFamily
-              font.pixelSize: 12
-              font.bold: true
-              font.letterSpacing: 1.2
-              color: panelWindow.colorAccentMint
-              text: "NEW EVENT · " + panelWindow.selectedDateKey
+            // Kind toggle: Task vs Event
+            RowLayout {
+              Layout.fillWidth: true
+              spacing: 6
+
+              Rectangle {
+                Layout.fillWidth: true
+                height: 28
+                radius: 2
+                color: panelWindow.newItemKind === "task" ? panelWindow.colorAccentMint : panelWindow.colorSurface
+                border.width: 1
+                border.color: panelWindow.newItemKind === "task" ? panelWindow.colorBorderAccent : panelWindow.colorButtonBorder
+
+                Text {
+                  anchors.centerIn: parent
+                  textFormat: Text.PlainText
+                  font.family: panelWindow.fontFamily
+                  font.pixelSize: 11
+                  font.bold: true
+                  color: panelWindow.newItemKind === "task" ? panelWindow.colorTextOnAccent : panelWindow.colorPrimaryText
+                  text: "Task"
+                }
+                MouseArea {
+                  anchors.fill: parent
+                  cursorShape: Qt.PointingHandCursor
+                  onClicked: panelWindow.newItemKind = "task"
+                }
+              }
+
+              Rectangle {
+                Layout.fillWidth: true
+                height: 28
+                radius: 2
+                color: panelWindow.newItemKind === "event" ? panelWindow.colorAccentMint : panelWindow.colorSurface
+                border.width: 1
+                border.color: panelWindow.newItemKind === "event" ? panelWindow.colorBorderAccent : panelWindow.colorButtonBorder
+
+                Text {
+                  anchors.centerIn: parent
+                  textFormat: Text.PlainText
+                  font.family: panelWindow.fontFamily
+                  font.pixelSize: 11
+                  font.bold: true
+                  color: panelWindow.newItemKind === "event" ? panelWindow.colorTextOnAccent : panelWindow.colorPrimaryText
+                  text: "Event (.ics)"
+                }
+                MouseArea {
+                  anchors.fill: parent
+                  cursorShape: Qt.PointingHandCursor
+                  onClicked: panelWindow.newItemKind = "event"
+                }
+              }
             }
 
             // Title input
@@ -1478,7 +1622,7 @@ PanelWindow {
                 selectionColor: panelWindow.colorAccentMint
                 selectedTextColor: panelWindow.colorTextOnAccent
                 clip: true
-                Keys.onReturnPressed: panelWindow.saveNewEvent()
+                Keys.onReturnPressed: panelWindow.saveNewItem()
                 Keys.onEscapePressed: panelWindow.cancelSubMode()
 
                 Text {
@@ -1489,19 +1633,93 @@ PanelWindow {
                   font.family: panelWindow.fontFamily
                   font.pixelSize: 12
                   color: panelWindow.colorDimText
-                  text: "Event title..."
+                  text: panelWindow.newItemKind === "task" ? "Task title..." : "Event title..."
                 }
               }
             }
 
-            // Start & End time inputs (optional)
+            // Due Date input + quick date pills
+            Rectangle {
+              Layout.fillWidth: true
+              height: 30
+              radius: 2
+              color: panelWindow.colorInputBg
+              border.width: 1
+              border.color: dueDateInput.activeFocus ? panelWindow.colorBorderAccent : panelWindow.colorButtonBorder
+
+              TextInput {
+                id: dueDateInput
+                anchors.fill: parent
+                anchors.leftMargin: 10
+                anchors.rightMargin: 10
+                verticalAlignment: TextInput.AlignVCenter
+                font.family: panelWindow.fontFamily
+                font.pixelSize: 11
+                color: panelWindow.colorPrimaryText
+                selectionColor: panelWindow.colorAccentMint
+                selectedTextColor: panelWindow.colorTextOnAccent
+                clip: true
+                Keys.onReturnPressed: panelWindow.saveNewItem()
+                Keys.onEscapePressed: panelWindow.cancelSubMode()
+
+                Text {
+                  textFormat: Text.PlainText
+                  anchors.fill: parent
+                  verticalAlignment: Text.AlignVCenter
+                  visible: !dueDateInput.text
+                  font.family: panelWindow.fontFamily
+                  font.pixelSize: 11
+                  color: panelWindow.colorDimText
+                  text: "YYYY-MM-DD"
+                }
+              }
+            }
+
+            RowLayout {
+              Layout.fillWidth: true
+              spacing: 4
+
+              Repeater {
+                model: [
+                  { label: "Today", offset: 0 },
+                  { label: "Tomorrow", offset: 1 },
+                  { label: "+7d", offset: 7 }
+                ]
+                delegate: Rectangle {
+                  required property var modelData
+                  Layout.fillWidth: true
+                  height: 24
+                  radius: 2
+                  readonly property string targetK: Model.offsetDateKey(panelWindow.todayKey, modelData.offset)
+                  color: dueDateInput.text === targetK ? panelWindow.colorSurfaceHover : panelWindow.colorSurface
+                  border.width: 1
+                  border.color: dueDateInput.text === targetK ? panelWindow.colorBorderAccent : panelWindow.colorButtonBorder
+
+                  Text {
+                    anchors.centerIn: parent
+                    textFormat: Text.PlainText
+                    font.family: panelWindow.fontFamily
+                    font.pixelSize: 10
+                    color: panelWindow.colorSecondaryText
+                    text: modelData.label
+                  }
+                  MouseArea {
+                    anchors.fill: parent
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: dueDateInput.text = targetK
+                  }
+                }
+              }
+            }
+
+            // Time input(s)
             RowLayout {
               Layout.fillWidth: true
               spacing: 8
 
               Rectangle {
                 Layout.fillWidth: true
-                height: 32
+                height: 30
                 radius: 2
                 color: panelWindow.colorInputBg
                 border.width: 1
@@ -1519,7 +1737,7 @@ PanelWindow {
                   selectionColor: panelWindow.colorAccentMint
                   selectedTextColor: panelWindow.colorTextOnAccent
                   clip: true
-                  Keys.onReturnPressed: panelWindow.saveNewEvent()
+                  Keys.onReturnPressed: panelWindow.saveNewItem()
                   Keys.onEscapePressed: panelWindow.cancelSubMode()
 
                   Text {
@@ -1530,14 +1748,15 @@ PanelWindow {
                     font.family: panelWindow.fontFamily
                     font.pixelSize: 11
                     color: panelWindow.colorDimText
-                    text: "Start (14:00)"
+                    text: panelWindow.newItemKind === "task" ? "Time (optional)" : "Start (14:00)"
                   }
                 }
               }
 
               Rectangle {
+                visible: panelWindow.newItemKind === "event"
                 Layout.fillWidth: true
-                height: 32
+                height: 30
                 radius: 2
                 color: panelWindow.colorInputBg
                 border.width: 1
@@ -1555,7 +1774,7 @@ PanelWindow {
                   selectionColor: panelWindow.colorAccentMint
                   selectedTextColor: panelWindow.colorTextOnAccent
                   clip: true
-                  Keys.onReturnPressed: panelWindow.saveNewEvent()
+                  Keys.onReturnPressed: panelWindow.saveNewItem()
                   Keys.onEscapePressed: panelWindow.cancelSubMode()
 
                   Text {
@@ -1572,14 +1791,43 @@ PanelWindow {
               }
             }
 
-            Text {
+            // Priority pills (tasks only)
+            RowLayout {
+              visible: panelWindow.newItemKind === "task"
               Layout.fillWidth: true
-              textFormat: Text.PlainText
-              font.family: panelWindow.fontFamily
-              font.pixelSize: 10
-              color: panelWindow.colorDimText
-              wrapMode: Text.WordWrap
-              text: "Leave times empty for All day. Saved to local .ics or open in Google Calendar."
+              spacing: 4
+
+              Repeater {
+                model: [
+                  { id: "low", label: "Low" },
+                  { id: "normal", label: "Normal" },
+                  { id: "high", label: "High" }
+                ]
+                delegate: Rectangle {
+                  required property var modelData
+                  Layout.fillWidth: true
+                  height: 24
+                  radius: 2
+                  color: panelWindow.newTaskPriority === modelData.id ? panelWindow.colorSurfaceHover : panelWindow.colorSurface
+                  border.width: 1
+                  border.color: panelWindow.newTaskPriority === modelData.id ? panelWindow.colorBorderAccent : panelWindow.colorButtonBorder
+
+                  Text {
+                    anchors.centerIn: parent
+                    textFormat: Text.PlainText
+                    font.family: panelWindow.fontFamily
+                    font.pixelSize: 10
+                    font.bold: panelWindow.newTaskPriority === modelData.id
+                    color: modelData.id === "high" ? "#e5626f" : panelWindow.colorPrimaryText
+                    text: modelData.label
+                  }
+                  MouseArea {
+                    anchors.fill: parent
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: panelWindow.newTaskPriority = modelData.id
+                  }
+                }
+              }
             }
 
             RowLayout {
@@ -1608,7 +1856,7 @@ PanelWindow {
                   anchors.fill: parent
                   hoverEnabled: true
                   cursorShape: Qt.PointingHandCursor
-                  onClicked: panelWindow.saveNewEvent()
+                  onClicked: panelWindow.saveNewItem()
                 }
               }
 
@@ -1638,197 +1886,283 @@ PanelWindow {
               }
             }
 
-            // 1-click Google Calendar template button
-            Rectangle {
-              Layout.fillWidth: true
-              height: 30
-              radius: 2
-              color: gcalTemplateMa.containsMouse ? panelWindow.colorSurfaceHover : panelWindow.colorCardBg
-              border.width: 1
-              border.color: panelWindow.colorButtonBorder
-
-              Text {
-                textFormat: Text.PlainText
-                anchors.centerIn: parent
-                font.family: panelWindow.fontFamily
-                font.pixelSize: 11
-                color: panelWindow.colorEventSecondary
-                text: "Open in Google Calendar ↗"
-              }
-              MouseArea {
-                id: gcalTemplateMa
-                anchors.fill: parent
-                hoverEnabled: true
-                cursorShape: Qt.PointingHandCursor
-                onClicked: panelWindow.openInGoogleCalendar()
-              }
-            }
-
             Item { Layout.fillHeight: true }
           }
 
           // ==========================================
-          // MODE C: GOOGLE CALENDAR SETTINGS VIEW
+          // MODE C: ALL TASKS (PAST / PRESENT / FUTURE / DONE)
           // ==========================================
           ColumnLayout {
-            visible: panelWindow.rightMode === "settings"
+            id: allTasksView
+            visible: panelWindow.rightMode === "all-tasks"
             Layout.fillWidth: true
             Layout.fillHeight: true
             Layout.minimumHeight: 240
-            spacing: 10
+            spacing: 8
 
-            Text {
-              textFormat: Text.PlainText
-              font.family: panelWindow.fontFamily
-              font.pixelSize: 12
-              font.bold: true
-              font.letterSpacing: 1.2
-              color: panelWindow.colorEventSecondary
-              text: "GOOGLE CALENDAR SYNC"
-            }
+            readonly property var grouped: Model.groupTasksByBucket(panelWindow.tasksList, panelWindow.todayKey, panelWindow.taskFilterMode)
 
-            Text {
-              Layout.fillWidth: true
-              textFormat: Text.PlainText
-              font.family: panelWindow.fontFamily
-              font.pixelSize: 10
-              color: panelWindow.colorSecondaryText
-              wrapMode: Text.WordWrap
-              text: "Google Calendar → Settings → Integrate calendar → Secret address in iCal format:"
-            }
-
-            Rectangle {
-              Layout.fillWidth: true
-              height: 34
-              radius: 2
-              color: panelWindow.colorInputBg
-              border.width: 1
-              border.color: googleUrlInput.activeFocus ? panelWindow.colorBorderAccent : panelWindow.colorButtonBorder
-
-              TextInput {
-                id: googleUrlInput
-                anchors.fill: parent
-                anchors.leftMargin: 8
-                anchors.rightMargin: 8
-                verticalAlignment: TextInput.AlignVCenter
-                font.family: panelWindow.fontFamily
-                font.pixelSize: 11
-                color: panelWindow.colorPrimaryText
-                selectionColor: panelWindow.colorAccentMint
-                selectedTextColor: panelWindow.colorTextOnAccent
-                selectByMouse: true
-                clip: true
-                Keys.onReturnPressed: panelWindow.saveGoogleSettings(googleUrlInput.text)
-                Keys.onEscapePressed: panelWindow.cancelSubMode()
-
-                Text {
-                  textFormat: Text.PlainText
-                  anchors.fill: parent
-                  verticalAlignment: Text.AlignVCenter
-                  visible: !googleUrlInput.text
-                  font.family: panelWindow.fontFamily
-                  font.pixelSize: 11
-                  color: panelWindow.colorDimText
-                  text: "https://calendar.google.com/..."
-                }
-              }
-            }
-
+            // Filter & Clear Done bar
             RowLayout {
               Layout.fillWidth: true
-              spacing: 6
+              spacing: 4
 
-              Rectangle {
-                Layout.fillWidth: true
-                height: 32
-                radius: 2
-                color: saveSetMa.containsMouse ? panelWindow.colorSurfaceHover : panelWindow.colorAccentMint
-                border.width: 1
-                border.color: panelWindow.colorBorderAccent
+              Repeater {
+                model: [
+                  { id: "all", label: "All" },
+                  { id: "active", label: "Active" },
+                  { id: "done", label: "Done" }
+                ]
+                delegate: Rectangle {
+                  required property var modelData
+                  height: 24
+                  width: filterLbl.implicitWidth + 14
+                  radius: 2
+                  color: panelWindow.taskFilterMode === modelData.id ? panelWindow.colorAccentMint : panelWindow.colorSurface
+                  border.width: 1
+                  border.color: panelWindow.taskFilterMode === modelData.id ? panelWindow.colorBorderAccent : panelWindow.colorButtonBorder
 
-                Text {
-                  textFormat: Text.PlainText
-                  anchors.centerIn: parent
-                  font.family: panelWindow.fontFamily
-                  font.pixelSize: 12
-                  font.bold: true
-                  color: saveSetMa.containsMouse ? panelWindow.colorPrimaryText : panelWindow.colorTextOnAccent
-                  text: "Save & Sync"
-                }
-                MouseArea {
-                  id: saveSetMa
-                  anchors.fill: parent
-                  hoverEnabled: true
-                  cursorShape: Qt.PointingHandCursor
-                  onClicked: panelWindow.saveGoogleSettings(googleUrlInput.text)
-                }
-              }
-
-              Rectangle {
-                width: 60
-                height: 32
-                radius: 2
-                color: clearSetMa.containsMouse ? panelWindow.colorSurfaceHover : panelWindow.colorSurface
-                border.width: 1
-                border.color: panelWindow.colorButtonBorder
-
-                Text {
-                  textFormat: Text.PlainText
-                  anchors.centerIn: parent
-                  font.family: panelWindow.fontFamily
-                  font.pixelSize: 11
-                  color: panelWindow.colorSecondaryText
-                  text: "Clear"
-                }
-                MouseArea {
-                  id: clearSetMa
-                  anchors.fill: parent
-                  hoverEnabled: true
-                  cursorShape: Qt.PointingHandCursor
-                  onClicked: {
-                    googleUrlInput.text = ""
-                    panelWindow.saveGoogleSettings("")
+                  Text {
+                    id: filterLbl
+                    anchors.centerIn: parent
+                    textFormat: Text.PlainText
+                    font.family: panelWindow.fontFamily
+                    font.pixelSize: 10
+                    font.bold: panelWindow.taskFilterMode === modelData.id
+                    color: panelWindow.taskFilterMode === modelData.id ? panelWindow.colorTextOnAccent : panelWindow.colorPrimaryText
+                    text: modelData.label
+                  }
+                  MouseArea {
+                    anchors.fill: parent
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: panelWindow.taskFilterMode = modelData.id
                   }
                 }
               }
 
+              Item { Layout.fillWidth: true }
+
               Rectangle {
-                width: 56
-                height: 32
+                visible: allTasksView.grouped.counts.done > 0
+                height: 24
+                width: clearDoneLbl.implicitWidth + 12
                 radius: 2
-                color: backSetMa.containsMouse ? panelWindow.colorSurfaceHover : panelWindow.colorSurface
+                color: clearDoneMa.containsMouse ? panelWindow.colorSurfaceHover : panelWindow.colorSurface
                 border.width: 1
                 border.color: panelWindow.colorButtonBorder
 
                 Text {
-                  textFormat: Text.PlainText
+                  id: clearDoneLbl
                   anchors.centerIn: parent
+                  textFormat: Text.PlainText
                   font.family: panelWindow.fontFamily
-                  font.pixelSize: 11
-                  color: panelWindow.colorPrimaryText
-                  text: "Back"
+                  font.pixelSize: 10
+                  color: panelWindow.colorDimText
+                  text: "Clear Done"
                 }
                 MouseArea {
-                  id: backSetMa
+                  id: clearDoneMa
                   anchors.fill: parent
                   hoverEnabled: true
                   cursorShape: Qt.PointingHandCursor
-                  onClicked: panelWindow.cancelSubMode()
+                  onClicked: panelWindow.clearDoneTasks()
                 }
               }
             }
 
-            Text {
+            Flickable {
               Layout.fillWidth: true
-              textFormat: Text.PlainText
-              font.family: panelWindow.fontFamily
-              font.pixelSize: 10
-              color: panelWindow.colorDimText
-              wrapMode: Text.WordWrap
-              text: "Local events are stored in ~/.local/share/omarchy/calendar/events.ics"
-            }
+              Layout.fillHeight: true
+              contentWidth: width
+              contentHeight: allTasksCol.implicitHeight
+              clip: true
 
-            Item { Layout.fillHeight: true }
+              ColumnLayout {
+                id: allTasksCol
+                width: parent.width
+                spacing: 8
+
+                Rectangle {
+                  Layout.fillWidth: true
+                  height: 70
+                  visible: allTasksView.grouped.past.length === 0 && allTasksView.grouped.present.length === 0 && allTasksView.grouped.future.length === 0 && allTasksView.grouped.done.length === 0
+                  radius: 2
+                  color: panelWindow.colorCardBg
+                  border.width: 1
+                  border.color: panelWindow.colorButtonBorder
+
+                  Text {
+                    anchors.centerIn: parent
+                    textFormat: Text.PlainText
+                    font.family: panelWindow.fontFamily
+                    font.pixelSize: 12
+                    color: panelWindow.colorSecondaryText
+                    text: "No tasks yet — click + Task"
+                  }
+                }
+
+                // Helper Repeater over Past / Present / Future / Done buckets
+                Repeater {
+                  model: [
+                    { title: "PAST / OVERDUE", items: allTasksView.grouped.past, accent: "#e5626f", isPast: true },
+                    { title: "PRESENT · TODAY", items: allTasksView.grouped.present, accent: panelWindow.colorAccentMint, isPast: false },
+                    { title: "FUTURE · UPCOMING", items: allTasksView.grouped.future, accent: panelWindow.colorEventDot, isPast: false },
+                    { title: "COMPLETED", items: allTasksView.grouped.done, accent: panelWindow.colorDimText, isPast: false }
+                  ]
+                  delegate: ColumnLayout {
+                    id: bucketSection
+                    required property var modelData
+                    Layout.fillWidth: true
+                    spacing: 5
+                    visible: modelData.items.length > 0
+
+                    Text {
+                      textFormat: Text.PlainText
+                      font.family: panelWindow.fontFamily
+                      font.pixelSize: 11
+                      font.bold: true
+                      font.letterSpacing: 1.1
+                      color: bucketSection.modelData.accent
+                      text: bucketSection.modelData.title + " (" + bucketSection.modelData.items.length + ")"
+                    }
+
+                    Repeater {
+                      model: bucketSection.modelData.items
+                      delegate: Rectangle {
+                        id: tCard
+                        required property var modelData
+                        Layout.fillWidth: true
+                        implicitHeight: tRow.implicitHeight + 10
+                        radius: 2
+                        color: panelWindow.colorCardBg
+                        border.width: 1
+                        border.color: panelWindow.colorButtonBorder
+                        opacity: tCard.modelData.done ? 0.6 : 1.0
+
+                        Rectangle {
+                          anchors.left: parent.left
+                          anchors.top: parent.top
+                          anchors.bottom: parent.bottom
+                          width: 3
+                          color: tCard.modelData.priority === "high" ? "#e5626f" : bucketSection.modelData.accent
+                        }
+
+                        RowLayout {
+                          id: tRow
+                          anchors.left: parent.left
+                          anchors.right: parent.right
+                          anchors.verticalCenter: parent.verticalCenter
+                          anchors.leftMargin: 10
+                          anchors.rightMargin: 6
+                          spacing: 6
+
+                          Rectangle {
+                            width: 15
+                            height: 15
+                            radius: 2
+                            color: tCard.modelData.done ? panelWindow.colorAccentMint : "transparent"
+                            border.width: 1
+                            border.color: tCard.modelData.done ? panelWindow.colorAccentMint : panelWindow.colorSecondaryText
+
+                            Text {
+                              anchors.centerIn: parent
+                              textFormat: Text.PlainText
+                              font.family: panelWindow.fontFamily
+                              font.pixelSize: 10
+                              font.bold: true
+                              color: panelWindow.colorTextOnAccent
+                              visible: tCard.modelData.done
+                              text: "✓"
+                            }
+
+                            MouseArea {
+                              anchors.fill: parent
+                              cursorShape: Qt.PointingHandCursor
+                              onClicked: panelWindow.toggleTask(tCard.modelData.id)
+                            }
+                          }
+
+                          ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 1
+
+                            Text {
+                              Layout.fillWidth: true
+                              textFormat: Text.PlainText
+                              font.family: panelWindow.fontFamily
+                              font.pixelSize: 12
+                              font.bold: !tCard.modelData.done
+                              font.strikeout: tCard.modelData.done
+                              color: panelWindow.colorPrimaryText
+                              text: tCard.modelData.title
+                              elide: Text.ElideRight
+                            }
+
+                            Text {
+                              textFormat: Text.PlainText
+                              font.family: panelWindow.fontFamily
+                              font.pixelSize: 10
+                              color: bucketSection.modelData.isPast ? "#e5626f" : panelWindow.colorSecondaryText
+                              text: (tCard.modelData.dueDate || "No date") + (tCard.modelData.time ? (" · " + tCard.modelData.time) : "")
+                            }
+                          }
+
+                          Rectangle {
+                            visible: bucketSection.modelData.isPast
+                            width: todayMvLbl.implicitWidth + 8
+                            height: 18
+                            radius: 2
+                            color: todayMvMa.containsMouse ? panelWindow.colorSurfaceHover : panelWindow.colorSurface
+                            border.width: 1
+                            border.color: panelWindow.colorButtonBorder
+
+                            Text {
+                              id: todayMvLbl
+                              anchors.centerIn: parent
+                              textFormat: Text.PlainText
+                              font.family: panelWindow.fontFamily
+                              font.pixelSize: 9
+                              color: panelWindow.colorAccentMint
+                              text: "→ Today"
+                            }
+                            MouseArea {
+                              id: todayMvMa
+                              anchors.fill: parent
+                              hoverEnabled: true
+                              cursorShape: Qt.PointingHandCursor
+                              onClicked: panelWindow.moveTaskToToday(tCard.modelData.id)
+                            }
+                          }
+
+                          Rectangle {
+                            width: 18
+                            height: 18
+                            radius: 2
+                            color: tDelMa.containsMouse ? panelWindow.colorSurfaceHover : "transparent"
+
+                            Text {
+                              anchors.centerIn: parent
+                              textFormat: Text.PlainText
+                              font.family: panelWindow.fontFamily
+                              font.pixelSize: 11
+                              color: panelWindow.colorDimText
+                              text: "×"
+                            }
+                            MouseArea {
+                              id: tDelMa
+                              anchors.fill: parent
+                              hoverEnabled: true
+                              cursorShape: Qt.PointingHandCursor
+                              onClicked: panelWindow.deleteTask(tCard.modelData.id)
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
           }
 
           // Bottom Quick Actions: "+ Event", "Timer", "Focus"
@@ -1837,7 +2171,7 @@ PanelWindow {
             spacing: 8
 
             Rectangle {
-              Accessible.name: "Add event"
+              Accessible.name: "Add task or event"
               activeFocusOnTab: true
               Layout.fillWidth: true
               height: 36
@@ -1846,8 +2180,8 @@ PanelWindow {
               border.width: activeFocus ? 2 : 1
               border.color: (activeFocus || addEvMa.containsMouse) ? panelWindow.colorBorderAccent : panelWindow.colorButtonBorder
 
-              Keys.onReturnPressed: panelWindow.openNewEventForm()
-              Keys.onSpacePressed: panelWindow.openNewEventForm()
+              Keys.onReturnPressed: panelWindow.openNewEventForm("task")
+              Keys.onSpacePressed: panelWindow.openNewEventForm("task")
 
               Text {
                 textFormat: Text.PlainText
@@ -1856,7 +2190,7 @@ PanelWindow {
                 font.pixelSize: 12
                 font.bold: true
                 color: panelWindow.rightMode === "new-event" ? panelWindow.colorTextOnAccent : panelWindow.colorPrimaryText
-                text: "+ Event"
+                text: "+ Task"
               }
               MouseArea {
                 id: addEvMa
@@ -1865,7 +2199,7 @@ PanelWindow {
                 cursorShape: Qt.PointingHandCursor
                 onClicked: {
                   if (panelWindow.rightMode === "new-event") panelWindow.cancelSubMode()
-                  else panelWindow.openNewEventForm()
+                  else panelWindow.openNewEventForm("task")
                 }
               }
             }
@@ -1975,7 +2309,17 @@ PanelWindow {
             border.width: 1; border.color: panelWindow.colorButtonBorder
             Text { textFormat: Text.PlainText; anchors.centerIn: parent; font.family: panelWindow.fontFamily; font.pixelSize: 10; color: panelWindow.colorDimText; text: "N" }
           }
-          Text { textFormat: Text.PlainText; font.family: panelWindow.fontFamily; font.pixelSize: 11; color: panelWindow.colorDimText; text: "new event" }
+          Text { textFormat: Text.PlainText; font.family: panelWindow.fontFamily; font.pixelSize: 11; color: panelWindow.colorDimText; text: "new task" }
+        }
+
+        RowLayout {
+          spacing: 6
+          Rectangle {
+            width: 20; height: 18; radius: 2; color: panelWindow.colorSurface
+            border.width: 1; border.color: panelWindow.colorButtonBorder
+            Text { textFormat: Text.PlainText; anchors.centerIn: parent; font.family: panelWindow.fontFamily; font.pixelSize: 10; color: panelWindow.colorDimText; text: "A" }
+          }
+          Text { textFormat: Text.PlainText; font.family: panelWindow.fontFamily; font.pixelSize: 11; color: panelWindow.colorDimText; text: "all tasks" }
         }
 
         Item { Layout.fillWidth: true }

@@ -1,19 +1,13 @@
 #!/usr/bin/env python3
-"""Helper CLI for user.calendar-panel: local ICS events, settings, and Google Calendar sync."""
+"""Helper CLI for user.calendar-panel: local ICS events and local tasks."""
 
 import json
 import os
 import re
-import subprocess
 import sys
 import tempfile
-import urllib.parse
 import uuid
 from datetime import datetime, timedelta, timezone
-
-
-MAX_ICS_BYTES = 5 * 1024 * 1024  # 5 MB safety limit
-MAX_URL_LEN = 2048
 
 
 def default_local_ics_path() -> str:
@@ -21,9 +15,9 @@ def default_local_ics_path() -> str:
     return os.path.join(data_home, "omarchy", "calendar", "events.ics")
 
 
-def default_google_cache_path() -> str:
-    state_home = os.environ.get("XDG_STATE_HOME") or os.path.join(os.path.expanduser("~"), ".local", "state")
-    return os.path.join(state_home, "omarchy", "calendar", "google.ics")
+def default_tasks_path() -> str:
+    data_home = os.environ.get("XDG_DATA_HOME") or os.path.join(os.path.expanduser("~"), ".local", "share")
+    return os.path.join(data_home, "omarchy", "calendar", "tasks.json")
 
 
 def atomic_write(path: str, content: str) -> None:
@@ -38,20 +32,6 @@ def atomic_write(path: str, content: str) -> None:
         if os.path.exists(tmp_path):
             os.unlink(tmp_path)
         raise
-
-
-def validate_https_url(url: str) -> str:
-    cleaned = str(url or "").strip()
-    if not cleaned:
-        return ""
-    if len(cleaned) > MAX_URL_LEN:
-        raise ValueError("URL exceeds maximum allowed length")
-    if any(ch.isspace() or ord(ch) < 32 for ch in cleaned):
-        raise ValueError("URL contains invalid whitespace or control characters")
-    parsed = urllib.parse.urlparse(cleaned)
-    if parsed.scheme.lower() != "https" or not parsed.netloc:
-        raise ValueError("Calendar URL must start with https://")
-    return cleaned
 
 
 def escape_ics_text(text: str) -> str:
@@ -184,88 +164,128 @@ def cmd_delete_event(uid: str, ics_path: str = "") -> None:
     print(json.dumps({"ok": True, "deleted": deleted}))
 
 
-def cmd_save_settings(settings_path: str, google_url: str, ics_path: str = "") -> None:
-    validated_url = validate_https_url(google_url)
-    data = {}
-    if os.path.exists(settings_path):
-        with open(settings_path, "r", encoding="utf-8") as f:
-            data = json.load(f)
-    data["googleCalendarUrl"] = validated_url
-    if ics_path is not None and ics_path != "__KEEP__":
-        data["icsPath"] = str(ics_path).strip()
-    atomic_write(settings_path, json.dumps(data, indent=2) + "\n")
-    print(json.dumps({"ok": True, "googleCalendarUrl": validated_url}))
+def _resolve_tasks_path(tasks_path: str = "") -> str:
+    return os.path.expanduser(tasks_path.strip()) if tasks_path and tasks_path.strip() else default_tasks_path()
 
 
-def cmd_sync_google(settings_path: str) -> None:
-    if not os.path.exists(settings_path):
-        raise ValueError("settings.json not found")
-    with open(settings_path, "r", encoding="utf-8") as f:
+def _load_tasks(path: str) -> list:
+    if not os.path.exists(path):
+        return []
+    with open(path, "r", encoding="utf-8", errors="replace") as f:
         data = json.load(f)
-
-    url = validate_https_url(data.get("googleCalendarUrl", ""))
-    if not url:
-        cache_path = default_google_cache_path()
-        if os.path.exists(cache_path):
-            os.unlink(cache_path)
-        print(json.dumps({"ok": True, "cleared": True}))
-        return
-
-    res = subprocess.run(
-        ["curl", "-fsSL", "--proto", "=https", "--max-time", "15", "--max-filesize", str(MAX_ICS_BYTES), url],
-        capture_output=True,
-        text=True,
-        timeout=20,
-    )
-    if res.returncode != 0:
-        err = (res.stderr or "curl failed").strip()
-        raise RuntimeError(f"Sync failed: {err}")
-
-    body = res.stdout or ""
-    if len(body.encode("utf-8")) > MAX_ICS_BYTES:
-        raise ValueError("Downloaded calendar exceeds 5 MB limit")
-    if "BEGIN:VCALENDAR" not in body:
-        raise ValueError("URL did not return a valid iCalendar (.ics) feed")
-
-    cache_path = default_google_cache_path()
-    atomic_write(cache_path, body)
-    print(json.dumps({"ok": True, "path": cache_path, "bytes": len(body)}))
+    if isinstance(data, dict) and isinstance(data.get("tasks"), list):
+        return data["tasks"]
+    if isinstance(data, list):
+        return data
+    return []
 
 
-def cmd_open_google_create(date_key: str, title: str = "", start_time: str = "", end_time: str = "") -> None:
-    if not re.match(r"^\d{4}-\d{2}-\d{2}$", date_key):
-        raise ValueError("Invalid date format")
-    base_date = datetime.strptime(date_key, "%Y-%m-%d")
-    start_hm = parse_hhmm(start_time)
-    end_hm = parse_hhmm(end_time)
+def _save_tasks(path: str, tasks: list) -> None:
+    atomic_write(path, json.dumps({"version": 1, "tasks": tasks}, indent=2) + "\n")
 
-    if start_hm is None:
-        d1 = base_date.strftime("%Y%m%d")
-        d2 = (base_date + timedelta(days=1)).strftime("%Y%m%d")
-        dates_param = f"{d1}/{d2}"
-    else:
-        sh, sm = start_hm
-        start_dt = base_date.replace(hour=sh, minute=sm, second=0)
-        if end_hm is not None:
-            eh, em = end_hm
-            end_dt = base_date.replace(hour=eh, minute=em, second=0)
-            if end_dt <= start_dt:
-                end_dt = start_dt + timedelta(hours=1)
-        else:
-            end_dt = start_dt + timedelta(hours=1)
-        dates_param = f"{start_dt.strftime('%Y%m%dT%H%M%S')}/{end_dt.strftime('%Y%m%dT%H%M%S')}"
 
-    params = {"action": "TEMPLATE", "dates": dates_param}
-    if title.strip():
-        params["text"] = title.strip()[:200]
-    url = "https://calendar.google.com/calendar/render?" + urllib.parse.urlencode(params)
-    subprocess.Popen(["xdg-open", url], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    print(json.dumps({"ok": True, "url": url}))
+def cmd_add_task(date_key: str, title: str, time_str: str = "", priority: str = "normal", tasks_path: str = "") -> None:
+    clean_title = str(title or "").strip()
+    if not clean_title:
+        raise ValueError("Task title cannot be empty")
+    clean_date = str(date_key or "").strip()
+    if clean_date and not re.match(r"^\d{4}-\d{2}-\d{2}$", clean_date):
+        raise ValueError("Invalid date format (expected YYYY-MM-DD)")
+    if clean_date:
+        datetime.strptime(clean_date, "%Y-%m-%d")
+
+    clean_time = ""
+    if time_str and time_str.strip():
+        hm = parse_hhmm(time_str)
+        if hm is None:
+            raise ValueError("Invalid time format (expected HH:MM)")
+        clean_time = f"{hm[0]:02d}:{hm[1]:02d}"
+
+    clean_prio = str(priority or "normal").strip().lower()
+    if clean_prio not in ("low", "normal", "high"):
+        clean_prio = "normal"
+
+    target_path = _resolve_tasks_path(tasks_path)
+    tasks = _load_tasks(target_path)
+    task = {
+        "id": uuid.uuid4().hex[:12],
+        "title": clean_title[:200],
+        "dueDate": clean_date,
+        "time": clean_time,
+        "priority": clean_prio,
+        "done": False,
+        "createdAt": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+    }
+    tasks.append(task)
+    _save_tasks(target_path, tasks)
+    print(json.dumps({"ok": True, "task": task, "path": target_path}))
+
+
+def cmd_toggle_task(task_id: str, tasks_path: str = "") -> None:
+    clean_id = str(task_id or "").strip()
+    if not clean_id:
+        raise ValueError("Task ID is required")
+    target_path = _resolve_tasks_path(tasks_path)
+    tasks = _load_tasks(target_path)
+    toggled = None
+    for t in tasks:
+        if str(t.get("id", "")) == clean_id:
+            t["done"] = not bool(t.get("done", False))
+            toggled = t
+            break
+    if toggled is not None:
+        _save_tasks(target_path, tasks)
+    print(json.dumps({"ok": True, "found": toggled is not None, "done": toggled["done"] if toggled else False}))
+
+
+def cmd_set_task_date(task_id: str, date_key: str, tasks_path: str = "") -> None:
+    clean_id = str(task_id or "").strip()
+    clean_date = str(date_key or "").strip()
+    if not clean_id:
+        raise ValueError("Task ID is required")
+    if clean_date and not re.match(r"^\d{4}-\d{2}-\d{2}$", clean_date):
+        raise ValueError("Invalid date format (expected YYYY-MM-DD)")
+    if clean_date:
+        datetime.strptime(clean_date, "%Y-%m-%d")
+    target_path = _resolve_tasks_path(tasks_path)
+    tasks = _load_tasks(target_path)
+    updated = False
+    for t in tasks:
+        if str(t.get("id", "")) == clean_id:
+            t["dueDate"] = clean_date
+            updated = True
+            break
+    if updated:
+        _save_tasks(target_path, tasks)
+    print(json.dumps({"ok": True, "updated": updated}))
+
+
+def cmd_delete_task(task_id: str, tasks_path: str = "") -> None:
+    clean_id = str(task_id or "").strip()
+    if not clean_id:
+        raise ValueError("Task ID is required")
+    target_path = _resolve_tasks_path(tasks_path)
+    tasks = _load_tasks(target_path)
+    remaining = [t for t in tasks if str(t.get("id", "")) != clean_id]
+    deleted = len(remaining) != len(tasks)
+    if deleted:
+        _save_tasks(target_path, remaining)
+    print(json.dumps({"ok": True, "deleted": deleted}))
+
+
+def cmd_clear_done_tasks(tasks_path: str = "") -> None:
+    target_path = _resolve_tasks_path(tasks_path)
+    tasks = _load_tasks(target_path)
+    remaining = [t for t in tasks if not bool(t.get("done", False))]
+    removed = len(tasks) - len(remaining)
+    if removed > 0:
+        _save_tasks(target_path, remaining)
+    print(json.dumps({"ok": True, "removed": removed}))
 
 
 def main() -> int:
     if len(sys.argv) < 2:
-        print("Usage: manage.py <add-event|delete-event|save-settings|sync-google|open-google-create> ...", file=sys.stderr)
+        print("Usage: manage.py <add-event|delete-event|add-task|toggle-task|set-task-date|delete-task|clear-done-tasks> ...", file=sys.stderr)
         return 1
 
     cmd = sys.argv[1]
@@ -281,20 +301,29 @@ def main() -> int:
             uid = sys.argv[2]
             ics_path = sys.argv[3] if len(sys.argv) > 3 else ""
             cmd_delete_event(uid, ics_path)
-        elif cmd == "save-settings":
-            settings_path = sys.argv[2]
-            google_url = sys.argv[3] if len(sys.argv) > 3 else ""
-            ics_path = sys.argv[4] if len(sys.argv) > 4 else "__KEEP__"
-            cmd_save_settings(settings_path, google_url, ics_path)
-        elif cmd == "sync-google":
-            settings_path = sys.argv[2]
-            cmd_sync_google(settings_path)
-        elif cmd == "open-google-create":
-            date_key = sys.argv[2]
+        elif cmd == "add-task":
+            date_key = sys.argv[2] if len(sys.argv) > 2 else ""
             title = sys.argv[3] if len(sys.argv) > 3 else ""
-            start_time = sys.argv[4] if len(sys.argv) > 4 else ""
-            end_time = sys.argv[5] if len(sys.argv) > 5 else ""
-            cmd_open_google_create(date_key, title, start_time, end_time)
+            time_str = sys.argv[4] if len(sys.argv) > 4 else ""
+            priority = sys.argv[5] if len(sys.argv) > 5 else "normal"
+            tasks_path = sys.argv[6] if len(sys.argv) > 6 else ""
+            cmd_add_task(date_key, title, time_str, priority, tasks_path)
+        elif cmd == "toggle-task":
+            task_id = sys.argv[2]
+            tasks_path = sys.argv[3] if len(sys.argv) > 3 else ""
+            cmd_toggle_task(task_id, tasks_path)
+        elif cmd == "set-task-date":
+            task_id = sys.argv[2]
+            date_key = sys.argv[3] if len(sys.argv) > 3 else ""
+            tasks_path = sys.argv[4] if len(sys.argv) > 4 else ""
+            cmd_set_task_date(task_id, date_key, tasks_path)
+        elif cmd == "delete-task":
+            task_id = sys.argv[2]
+            tasks_path = sys.argv[3] if len(sys.argv) > 3 else ""
+            cmd_delete_task(task_id, tasks_path)
+        elif cmd == "clear-done-tasks":
+            tasks_path = sys.argv[2] if len(sys.argv) > 2 else ""
+            cmd_clear_done_tasks(tasks_path)
         else:
             raise ValueError(f"Unknown command: {cmd}")
         return 0

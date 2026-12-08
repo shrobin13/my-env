@@ -157,17 +157,17 @@ assert.strictEqual(multiEvents["2026-11-28"], undefined, "Day with no events ret
 const nov2026Mon = M.monthGrid(2026, 10, 1, "", {});
 assert.strictEqual(nov2026Mon[0].days[6].day, 1, "Nov 1 is Sunday (last column when week starts Monday)");
 
-// Test 11: Google Calendar ICS features (all-day VALUE=DATE, multi-day, RRULE weekly, merging, sorting)
-const gcalIcs = `BEGIN:VCALENDAR
+// Test 11: Local ICS features (all-day VALUE=DATE, multi-day, RRULE weekly, merging, sorting)
+const multiDayIcs = `BEGIN:VCALENDAR
 VERSION:2.0
 BEGIN:VEVENT
-UID:gcal-1
+UID:ics-1
 DTSTART;VALUE=DATE:20261126
 DTEND;VALUE=DATE:20261128
 SUMMARY:Two Day Summit
 END:VEVENT
 BEGIN:VEVENT
-UID:gcal-2
+UID:ics-2
 DTSTART:20261126T150000
 DTEND:20261126T160000
 RRULE:FREQ=WEEKLY;COUNT=2
@@ -175,23 +175,23 @@ SUMMARY:Weekly Sync
 END:VEVENT
 END:VCALENDAR`;
 
-const gcalEvents = M.parseIcs(gcalIcs, {
+const parsedEvents = M.parseIcs(multiDayIcs, {
   color: "#6fa8dc",
-  source: "google",
+  source: "local",
   is24h: true,
   now: new Date(2026, 10, 26),
   windowStart: new Date(2026, 10, 1),
   windowEnd: new Date(2026, 11, 31)
 });
-assert.strictEqual(gcalEvents["2026-11-26"].length, 2, "Nov 26 has Summit + Weekly Sync");
-assert.strictEqual(gcalEvents["2026-11-27"].length, 1, "Nov 27 has second day of Summit");
-assert.strictEqual(gcalEvents["2026-11-27"][0].timeRange, "All day");
-assert.strictEqual(gcalEvents["2026-12-03"].length, 1, "Dec 3 has second weekly occurrence");
-assert.strictEqual(gcalEvents["2026-12-03"][0].timeRange, "15:00 - 16:00");
+assert.strictEqual(parsedEvents["2026-11-26"].length, 2, "Nov 26 has Summit + Weekly Sync");
+assert.strictEqual(parsedEvents["2026-11-27"].length, 1, "Nov 27 has second day of Summit");
+assert.strictEqual(parsedEvents["2026-11-27"][0].timeRange, "All day");
+assert.strictEqual(parsedEvents["2026-12-03"].length, 1, "Dec 3 has second weekly occurrence");
+assert.strictEqual(parsedEvents["2026-12-03"][0].timeRange, "15:00 - 16:00");
 
 const merged = M.mergeEventsMaps([
   { "2026-11-26": [{ title: "Early Local", sortMinutes: 540, color: "#f2b45a" }] },
-  gcalEvents
+  parsedEvents
 ]);
 assert.strictEqual(merged["2026-11-26"].length, 3);
 assert.strictEqual(merged["2026-11-26"][0].title, "Two Day Summit", "All-day sorts first (-1)");

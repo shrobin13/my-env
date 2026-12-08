@@ -12,16 +12,39 @@ spec.loader.exec_module(manage)
 
 
 class TestCalendarManage(unittest.TestCase):
-    def test_validate_https_url(self):
-        self.assertEqual(manage.validate_https_url("  https://calendar.google.com/calendar/ical/abc/basic.ics "),
-                         "https://calendar.google.com/calendar/ical/abc/basic.ics")
-        self.assertEqual(manage.validate_https_url(""), "")
-        with self.assertRaises(ValueError):
-            manage.validate_https_url("http://calendar.google.com/test.ics")
-        with self.assertRaises(ValueError):
-            manage.validate_https_url("https://calendar.google.com/test\nrm -rf /")
-        with self.assertRaises(ValueError):
-            manage.validate_https_url("javascript:alert(1)")
+    def test_add_toggle_reschedule_delete_and_clear_tasks(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tasks_path = os.path.join(tmpdir, "tasks.json")
+            manage.cmd_add_task("2026-12-07", "Overdue report", "09:30", "high", tasks_path)
+            manage.cmd_add_task("2026-12-08", "Ship panel update", "", "normal", tasks_path)
+
+            tasks = manage._load_tasks(tasks_path)
+            self.assertEqual(len(tasks), 2)
+            self.assertEqual(tasks[0]["title"], "Overdue report")
+            self.assertEqual(tasks[0]["priority"], "high")
+            self.assertEqual(tasks[0]["time"], "09:30")
+            self.assertFalse(tasks[0]["done"])
+
+            # Toggle first task done
+            manage.cmd_toggle_task(tasks[0]["id"], tasks_path)
+            tasks = manage._load_tasks(tasks_path)
+            self.assertTrue(tasks[0]["done"])
+
+            # Reschedule second task to another date
+            manage.cmd_set_task_date(tasks[1]["id"], "2026-12-10", tasks_path)
+            tasks = manage._load_tasks(tasks_path)
+            self.assertEqual(tasks[1]["dueDate"], "2026-12-10")
+
+            # Clear done tasks removes only the completed one
+            manage.cmd_clear_done_tasks(tasks_path)
+            tasks = manage._load_tasks(tasks_path)
+            self.assertEqual(len(tasks), 1)
+            self.assertEqual(tasks[0]["title"], "Ship panel update")
+
+            # Delete remaining task
+            manage.cmd_delete_task(tasks[0]["id"], tasks_path)
+            tasks = manage._load_tasks(tasks_path)
+            self.assertEqual(len(tasks), 0)
 
     def test_add_and_delete_event(self):
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -51,19 +74,6 @@ class TestCalendarManage(unittest.TestCase):
                 after = f.read()
             self.assertNotIn("Team Demo", after)
             self.assertIn("All Day Offsite", after)
-
-    def test_save_settings(self):
-        with tempfile.TemporaryDirectory() as tmpdir:
-            cfg = os.path.join(tmpdir, "settings.json")
-            with open(cfg, "w", encoding="utf-8") as f:
-                json.dump({"weekStartDay": "sunday", "clock24h": False}, f)
-
-            manage.cmd_save_settings(cfg, "https://calendar.google.com/calendar/ical/example/basic.ics")
-            with open(cfg, "r", encoding="utf-8") as f:
-                updated = json.load(f)
-            self.assertEqual(updated["weekStartDay"], "sunday")
-            self.assertEqual(updated["googleCalendarUrl"], "https://calendar.google.com/calendar/ical/example/basic.ics")
-
 
 if __name__ == "__main__":
     unittest.main()

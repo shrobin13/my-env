@@ -1,14 +1,21 @@
 {
   "schemaVersion": 1,
   "id": "user.calendar-panel",
-  "name": "Calendar Panel & Bar",
+  "name": "Calendar & Tasks Panel",
   "version": "1.0.0",
   "author": "Sheikh Robin",
-  "description": "Redesigned floating top bar and calendar popup panel with month grid, agenda, timer, and focus controls.",
+  "description": "Calendar and local task manager bar widget with month grid, agenda, all-tasks view, timer, and focus controls.",
   "kinds": [
-    "bar"
+    "bar-widget"
   ],
   "entryPoints": {
-    "bar": "Bar.qml"
+    "barWidget": "BarWidget.qml"
+  },
+  "barWidget": {
+    "displayName": "Calendar & Tasks",
+    "description": "Calendar, local tasks, countdown timer, and focus toggle",
+    "category": "Tools",
+    "allowMultiple": false,
+    "defaultSection": "center"
   }
 }
