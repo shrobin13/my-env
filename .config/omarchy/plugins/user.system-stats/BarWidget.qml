@@ -86,6 +86,12 @@ BarWidget {
   Component.onCompleted: syncSettings()
   onSettingsChanged: syncSettings()
 
+  // Popup font scale (+2px over Style.font defaults for readability)
+  readonly property int pCaption: Style.font.caption + 2
+  readonly property int pBodySmall: Style.font.bodySmall + 2
+  readonly property int pBody: Style.font.body + 2
+  readonly property int pSubtitle: Style.font.subtitle + 2
+
   // Runtime state
   property bool popupOpen: false
   property bool settingsOpen: false
@@ -831,7 +837,7 @@ BarWidget {
       text: btn.label
       color: btn.active ? root.cAccent : root.cInk
       font.family: Style.font.family
-      font.pixelSize: Style.font.caption + 1
+      font.pixelSize: root.pCaption + 1
     }
 
     MouseArea {
@@ -922,7 +928,7 @@ BarWidget {
           text: "✓"
           color: "#ffffff"
           font.family: Style.font.family
-          font.pixelSize: Style.font.caption - 1
+          font.pixelSize: root.pCaption - 1
           font.bold: true
         }
       }
@@ -932,7 +938,7 @@ BarWidget {
         text: chk.label
         color: root.cInk
         font.family: Style.font.family
-        font.pixelSize: Style.font.bodySmall
+        font.pixelSize: root.pBodySmall
         anchors.verticalCenter: parent.verticalCenter
       }
     }
@@ -964,7 +970,7 @@ BarWidget {
       text: rrow.label
       color: root.cMute
       font.family: Style.font.family
-      font.pixelSize: Style.font.bodySmall
+      font.pixelSize: root.pBodySmall
       anchors.verticalCenter: parent.verticalCenter
     }
 
@@ -1016,7 +1022,7 @@ BarWidget {
       text: rrow.value + rrow.unit
       color: root.cInk
       font.family: Style.font.family
-      font.pixelSize: Style.font.bodySmall
+      font.pixelSize: root.pBodySmall
       anchors.verticalCenter: parent.verticalCenter
     }
   }
@@ -1098,7 +1104,7 @@ BarWidget {
               text: strings.t("title")
               color: root.cInk
               font.family: Style.font.family
-              font.pixelSize: Style.font.body + 1
+              font.pixelSize: root.pBody + 1
               font.bold: true
             }
 
@@ -1107,7 +1113,7 @@ BarWidget {
               text: "up " + root.uptimeStr + " · load " + root.loadAvg
               color: root.cMute
               font.family: Style.font.family
-              font.pixelSize: Style.font.caption + 1
+              font.pixelSize: root.pCaption + 1
             }
           }
 
@@ -1178,7 +1184,7 @@ BarWidget {
               : (root.cpuTempC > root.tempWarnC ? strings.t("hotWarn") : strings.t("memWarn"))
             color: root.cInk
             font.family: Style.font.family
-            font.pixelSize: Style.font.caption + 1
+            font.pixelSize: root.pCaption + 1
           }
         }
 
@@ -1193,7 +1199,7 @@ BarWidget {
             text: strings.t("topBarModules")
             color: root.cMute
             font.family: Style.font.family
-            font.pixelSize: Style.font.caption
+            font.pixelSize: root.pCaption
           }
 
           Flow {
@@ -1213,7 +1219,7 @@ BarWidget {
             text: strings.t("popupSections")
             color: root.cMute
             font.family: Style.font.family
-            font.pixelSize: Style.font.caption
+            font.pixelSize: root.pCaption
             topPadding: Style.space(4)
           }
 
@@ -1234,13 +1240,13 @@ BarWidget {
             text: strings.t("display")
             color: root.cMute
             font.family: Style.font.family
-            font.pixelSize: Style.font.caption
+            font.pixelSize: root.pCaption
           }
 
           // Display segmented controls
           Row {
             width: parent.width
-            Text { textFormat: Text.PlainText; renderType: Text.NativeRendering; text: strings.t("optTemp"); color: root.cMute; font.family: Style.font.family; font.pixelSize: Style.font.bodySmall; anchors.verticalCenter: parent.verticalCenter }
+            Text { textFormat: Text.PlainText; renderType: Text.NativeRendering; text: strings.t("optTemp"); color: root.cMute; font.family: Style.font.family; font.pixelSize: root.pBodySmall; anchors.verticalCenter: parent.verticalCenter }
             Item { width: Math.max(0, parent.width - x - segT.implicitWidth); height: 1 }
             Row {
               id: segT; spacing: -1
@@ -1251,7 +1257,7 @@ BarWidget {
 
           Row {
             width: parent.width
-            Text { textFormat: Text.PlainText; renderType: Text.NativeRendering; text: strings.t("optNetUnits"); color: root.cMute; font.family: Style.font.family; font.pixelSize: Style.font.bodySmall; anchors.verticalCenter: parent.verticalCenter }
+            Text { textFormat: Text.PlainText; renderType: Text.NativeRendering; text: strings.t("optNetUnits"); color: root.cMute; font.family: Style.font.family; font.pixelSize: root.pBodySmall; anchors.verticalCenter: parent.verticalCenter }
             Item { width: Math.max(0, parent.width - x - segN.implicitWidth); height: 1 }
             Row {
               id: segN; spacing: -1
@@ -1262,7 +1268,7 @@ BarWidget {
 
           Row {
             width: parent.width
-            Text { textFormat: Text.PlainText; renderType: Text.NativeRendering; text: strings.t("optRefresh"); color: root.cMute; font.family: Style.font.family; font.pixelSize: Style.font.bodySmall; anchors.verticalCenter: parent.verticalCenter }
+            Text { textFormat: Text.PlainText; renderType: Text.NativeRendering; text: strings.t("optRefresh"); color: root.cMute; font.family: Style.font.family; font.pixelSize: root.pBodySmall; anchors.verticalCenter: parent.verticalCenter }
             Item { width: Math.max(0, parent.width - x - segR.implicitWidth); height: 1 }
             Row {
               id: segR; spacing: -1
@@ -1275,7 +1281,7 @@ BarWidget {
 
           Row {
             width: parent.width
-            Text { textFormat: Text.PlainText; renderType: Text.NativeRendering; text: strings.t("optProcsShown"); color: root.cMute; font.family: Style.font.family; font.pixelSize: Style.font.bodySmall; anchors.verticalCenter: parent.verticalCenter }
+            Text { textFormat: Text.PlainText; renderType: Text.NativeRendering; text: strings.t("optProcsShown"); color: root.cMute; font.family: Style.font.family; font.pixelSize: root.pBodySmall; anchors.verticalCenter: parent.verticalCenter }
             Item { width: Math.max(0, parent.width - x - segP.implicitWidth); height: 1 }
             Row {
               id: segP; spacing: -1
@@ -1287,7 +1293,7 @@ BarWidget {
 
           Row {
             width: parent.width
-            Text { textFormat: Text.PlainText; renderType: Text.NativeRendering; text: strings.t("optDefaultList"); color: root.cMute; font.family: Style.font.family; font.pixelSize: Style.font.bodySmall; anchors.verticalCenter: parent.verticalCenter }
+            Text { textFormat: Text.PlainText; renderType: Text.NativeRendering; text: strings.t("optDefaultList"); color: root.cMute; font.family: Style.font.family; font.pixelSize: root.pBodySmall; anchors.verticalCenter: parent.verticalCenter }
             Item { width: Math.max(0, parent.width - x - segD.implicitWidth); height: 1 }
             Row {
               id: segD; spacing: -1
@@ -1298,7 +1304,7 @@ BarWidget {
 
           Row {
             width: parent.width
-            Text { textFormat: Text.PlainText; renderType: Text.NativeRendering; text: strings.t("optDensity"); color: root.cMute; font.family: Style.font.family; font.pixelSize: Style.font.bodySmall; anchors.verticalCenter: parent.verticalCenter }
+            Text { textFormat: Text.PlainText; renderType: Text.NativeRendering; text: strings.t("optDensity"); color: root.cMute; font.family: Style.font.family; font.pixelSize: root.pBodySmall; anchors.verticalCenter: parent.verticalCenter }
             Item { width: Math.max(0, parent.width - x - segDen.implicitWidth); height: 1 }
             Row {
               id: segDen; spacing: -1
@@ -1309,7 +1315,7 @@ BarWidget {
 
           Row {
             width: parent.width
-            Text { textFormat: Text.PlainText; renderType: Text.NativeRendering; text: strings.t("optPopupPos"); color: root.cMute; font.family: Style.font.family; font.pixelSize: Style.font.bodySmall; anchors.verticalCenter: parent.verticalCenter }
+            Text { textFormat: Text.PlainText; renderType: Text.NativeRendering; text: strings.t("optPopupPos"); color: root.cMute; font.family: Style.font.family; font.pixelSize: root.pBodySmall; anchors.verticalCenter: parent.verticalCenter }
             Item { width: Math.max(0, parent.width - x - segPos.implicitWidth); height: 1 }
             Row {
               id: segPos; spacing: -1
@@ -1320,7 +1326,7 @@ BarWidget {
 
           Row {
             width: parent.width
-            Text { textFormat: Text.PlainText; renderType: Text.NativeRendering; text: strings.t("optAccent"); color: root.cMute; font.family: Style.font.family; font.pixelSize: Style.font.bodySmall; anchors.verticalCenter: parent.verticalCenter }
+            Text { textFormat: Text.PlainText; renderType: Text.NativeRendering; text: strings.t("optAccent"); color: root.cMute; font.family: Style.font.family; font.pixelSize: root.pBodySmall; anchors.verticalCenter: parent.verticalCenter }
             Item { width: Math.max(0, parent.width - x - swatches.implicitWidth); height: 1 }
             Row {
               id: swatches
@@ -1350,7 +1356,7 @@ BarWidget {
             text: strings.t("alerts")
             color: root.cMute
             font.family: Style.font.family
-            font.pixelSize: Style.font.caption
+            font.pixelSize: root.pCaption
           }
 
           RangeRow { label: strings.t("warnUsage"); value: root.warnPct; minVal: 40; maxVal: 95; unit: "%"; onAdjusted: function(v) { root.setPref("warnPct", v, true) } }
@@ -1362,7 +1368,7 @@ BarWidget {
 
           Row {
             width: parent.width
-            Text { textFormat: Text.PlainText; renderType: Text.NativeRendering; text: strings.t("savedAuto"); color: root.cMute; font.family: Style.font.family; font.pixelSize: Style.font.bodySmall; anchors.verticalCenter: parent.verticalCenter }
+            Text { textFormat: Text.PlainText; renderType: Text.NativeRendering; text: strings.t("savedAuto"); color: root.cMute; font.family: Style.font.family; font.pixelSize: root.pBodySmall; anchors.verticalCenter: parent.verticalCenter }
             Item { width: Math.max(0, parent.width - x - resetBtn.implicitWidth); height: 1 }
             FlatBtn { id: resetBtn; label: strings.t("resetDefaults"); onClicked: root.resetDefaults() }
           }
@@ -1390,7 +1396,7 @@ BarWidget {
             text: root.killStatusMsg
             color: root.killStatusError ? root.cBad : root.cOk
             font.family: Style.font.family
-            font.pixelSize: Style.font.caption + 1
+            font.pixelSize: root.pCaption + 1
           }
         }
 
@@ -1419,7 +1425,7 @@ BarWidget {
               color: root.cInk
               selectionColor: Util.alpha(root.cAccent, 0.35)
               font.family: Style.font.family
-              font.pixelSize: Style.font.bodySmall
+              font.pixelSize: root.pBodySmall
               clip: true
               text: root.taskFilter
               onTextChanged: root.taskFilter = text
@@ -1433,7 +1439,7 @@ BarWidget {
               text: strings.t("filterProcs")
               color: root.cMute
               font.family: Style.font.family
-              font.pixelSize: Style.font.bodySmall
+              font.pixelSize: root.pBodySmall
             }
 
             Rectangle {
@@ -1453,7 +1459,7 @@ BarWidget {
                 text: "×"
                 color: root.cMute
                 font.family: Style.font.family
-                font.pixelSize: Style.font.bodySmall
+                font.pixelSize: root.pBodySmall
               }
 
               MouseArea {
@@ -1480,7 +1486,7 @@ BarWidget {
               text: strings.t("procCountLabel").arg(taskSortRow.tasksModel.length)
               color: root.cMute
               font.family: Style.font.family
-              font.pixelSize: Style.font.caption
+              font.pixelSize: root.pCaption
               anchors.verticalCenter: parent.verticalCenter
             }
 
@@ -1541,7 +1547,7 @@ BarWidget {
                     text: modelData.name
                     color: root.cInk
                     font.family: Style.font.family
-                    font.pixelSize: Style.font.bodySmall
+                    font.pixelSize: root.pBodySmall
                     elide: Text.ElideRight
                   }
 
@@ -1550,7 +1556,7 @@ BarWidget {
                     text: modelData.pid
                     color: root.cMute
                     font.family: Style.font.family
-                    font.pixelSize: Style.font.caption
+                    font.pixelSize: root.pCaption
                     anchors.baseline: parent.children[0].baseline
                   }
                 }
@@ -1562,7 +1568,7 @@ BarWidget {
                   text: Commons.I18n.formatNumber(modelData.cpu, 1) + "%"
                   color: root.taskSort === "cpu" ? root.cInk : root.cMute
                   font.family: Style.font.family
-                  font.pixelSize: Style.font.bodySmall
+                  font.pixelSize: root.pBodySmall
                   anchors.verticalCenter: parent.verticalCenter
                 }
 
@@ -1573,7 +1579,7 @@ BarWidget {
                   text: Commons.I18n.formatNumber(modelData.mem, 1) + "%"
                   color: root.taskSort === "mem" ? root.cInk : root.cMute
                   font.family: Style.font.family
-                  font.pixelSize: Style.font.bodySmall
+                  font.pixelSize: root.pBodySmall
                   anchors.verticalCenter: parent.verticalCenter
                 }
 
@@ -1596,7 +1602,7 @@ BarWidget {
                       text: "-9"
                       color: tmForceArea.containsMouse ? "#ffffff" : root.cBad
                       font.family: Style.font.family
-                      font.pixelSize: Style.font.caption
+                      font.pixelSize: root.pCaption
                     }
 
                     MouseArea {
@@ -1622,7 +1628,7 @@ BarWidget {
                       text: parent.parent.parent.isArmed ? "✓" : "×"
                       color: parent.parent.parent.isArmed ? "#ffffff" : (tmKillArea.containsMouse ? root.cBad : root.cMute)
                       font.family: Style.font.family
-                      font.pixelSize: Style.font.bodySmall
+                      font.pixelSize: root.pBodySmall
                     }
 
                     MouseArea {
@@ -1687,9 +1693,9 @@ BarWidget {
 
                     Row {
                       width: parent.width
-                      Text { textFormat: Text.PlainText; renderType: Text.NativeRendering; text: strings.t("cpu"); color: root.cMute; font.family: Style.font.family; font.pixelSize: Style.font.bodySmall; anchors.baseline: cpuValTxt.baseline }
+                      Text { textFormat: Text.PlainText; renderType: Text.NativeRendering; text: strings.t("cpu"); color: root.cMute; font.family: Style.font.family; font.pixelSize: root.pBodySmall; anchors.baseline: cpuValTxt.baseline }
                       Item { width: Math.max(0, parent.width - x - cpuValTxt.implicitWidth); height: 1 }
-                      Text { id: cpuValTxt; textFormat: Text.PlainText; renderType: Text.NativeRendering; text: Commons.I18n.formatNumber(root.cpuPercent, 0) + "%"; color: root.cInk; font.family: Style.font.family; font.pixelSize: Style.font.subtitle + 1; font.bold: true }
+                      Text { id: cpuValTxt; textFormat: Text.PlainText; renderType: Text.NativeRendering; text: Commons.I18n.formatNumber(root.cpuPercent, 0) + "%"; color: root.cInk; font.family: Style.font.family; font.pixelSize: root.pSubtitle + 1; font.bold: true }
                     }
 
                     Sparkline {
@@ -1707,7 +1713,7 @@ BarWidget {
                       text: (root.cpuFreqMhz > 0 ? (Commons.I18n.formatNumber(root.cpuFreqMhz / 1000.0, 2) + " GHz · ") : "") + root.formatTemp(root.cpuTempC, true)
                       color: root.cMute
                       font.family: Style.font.family
-                      font.pixelSize: Style.font.caption
+                      font.pixelSize: root.pCaption
                     }
 
                     Row {
@@ -1750,36 +1756,36 @@ BarWidget {
                     anchors.left: parent.left
                     anchors.right: parent.right
                     anchors.top: parent.top
-                    anchors.bottom: parent.bottom
                     anchors.topMargin: root.compactMode ? Style.space(5) : Style.space(8)
-                    anchors.bottomMargin: root.compactMode ? Style.space(5) : Style.space(8)
                     anchors.leftMargin: root.compactMode ? Style.space(8) : Style.space(10)
                     anchors.rightMargin: root.compactMode ? Style.space(8) : Style.space(10)
                     spacing: Style.space(3)
 
                     Row {
+                      id: memHeaderRow
                       width: parent.width
-                      Text { textFormat: Text.PlainText; renderType: Text.NativeRendering; text: strings.t("mem"); color: root.cMute; font.family: Style.font.family; font.pixelSize: Style.font.bodySmall; anchors.baseline: memValTxt.baseline }
+                      Text { textFormat: Text.PlainText; renderType: Text.NativeRendering; text: strings.t("mem"); color: root.cMute; font.family: Style.font.family; font.pixelSize: root.pBodySmall; anchors.baseline: memValTxt.baseline }
                       Item { width: Math.max(0, parent.width - x - memValTxt.implicitWidth); height: 1 }
-                      Text { id: memValTxt; textFormat: Text.PlainText; renderType: Text.NativeRendering; text: Commons.I18n.formatNumber(root.memPercent, 0) + "%"; color: root.cInk; font.family: Style.font.family; font.pixelSize: Style.font.subtitle + 1; font.bold: true }
+                      Text { id: memValTxt; textFormat: Text.PlainText; renderType: Text.NativeRendering; text: Commons.I18n.formatNumber(root.memPercent, 0) + "%"; color: root.cInk; font.family: Style.font.family; font.pixelSize: root.pSubtitle + 1; font.bold: true }
                     }
 
                     Sparkline {
                       width: parent.width
-                      height: Math.max(Style.space(26), parent.height - Style.space(42))
+                      height: Math.max(Style.space(26), cpuBlkCol.implicitHeight - memHeaderRow.implicitHeight - memFooterTxt.implicitHeight - memBlkCol.spacing * 2)
                       values: root.memHistory
                       strokeColor: root.levelColor(root.memPercent)
                       maxValue: 100
                     }
 
                     Text {
+                      id: memFooterTxt
                       width: parent.width
                       elide: Text.ElideRight
                       textFormat: Text.PlainText; renderType: Text.NativeRendering
                       text: Commons.I18n.formatNumber(root.memUsedGb, 1) + " " + strings.t("of") + " " + Commons.I18n.formatNumber(root.memTotalGb, 1) + " GB · " + strings.t("swap") + " " + Commons.I18n.formatNumber(root.swapPercent, 0) + "%"
                       color: root.cMute
                       font.family: Style.font.family
-                      font.pixelSize: Style.font.caption
+                      font.pixelSize: root.pCaption
                     }
                   }
                 }
@@ -1808,9 +1814,9 @@ BarWidget {
 
                     Row {
                       width: parent.width
-                      Text { textFormat: Text.PlainText; renderType: Text.NativeRendering; text: strings.t("gpu"); color: root.cMute; font.family: Style.font.family; font.pixelSize: Style.font.bodySmall; anchors.baseline: gpuValTxt.baseline }
+                      Text { textFormat: Text.PlainText; renderType: Text.NativeRendering; text: strings.t("gpu"); color: root.cMute; font.family: Style.font.family; font.pixelSize: root.pBodySmall; anchors.baseline: gpuValTxt.baseline }
                       Item { width: Math.max(0, parent.width - x - gpuValTxt.implicitWidth); height: 1 }
-                      Text { id: gpuValTxt; textFormat: Text.PlainText; renderType: Text.NativeRendering; text: root.gpuAvailable ? (Commons.I18n.formatNumber(root.gpuPercent, 0) + "%") : strings.t("unavailable"); color: root.cInk; font.family: Style.font.family; font.pixelSize: Style.font.subtitle + 1; font.bold: true }
+                      Text { id: gpuValTxt; textFormat: Text.PlainText; renderType: Text.NativeRendering; text: root.gpuAvailable ? (Commons.I18n.formatNumber(root.gpuPercent, 0) + "%") : strings.t("unavailable"); color: root.cInk; font.family: Style.font.family; font.pixelSize: root.pSubtitle + 1; font.bold: true }
                     }
 
                     Sparkline {
@@ -1828,7 +1834,7 @@ BarWidget {
                       text: (root.gpuAvailable && root.gpuMaxMhz > 0 ? (Commons.I18n.formatNumber(root.gpuCurMhz, 0) + " / " + Commons.I18n.formatNumber(root.gpuMaxMhz, 0) + " MHz") : strings.t("unavailable")) + (root.gpuTempC > 0 ? (" · " + root.formatTemp(root.gpuTempC, true)) : "")
                       color: root.cMute
                       font.family: Style.font.family
-                      font.pixelSize: Style.font.caption
+                      font.pixelSize: root.pCaption
                     }
                   }
                 }
@@ -1853,9 +1859,9 @@ BarWidget {
 
                     Row {
                       width: parent.width
-                      Text { textFormat: Text.PlainText; renderType: Text.NativeRendering; text: strings.t("disk"); color: root.cMute; font.family: Style.font.family; font.pixelSize: Style.font.bodySmall; anchors.baseline: dskValTxt.baseline }
+                      Text { textFormat: Text.PlainText; renderType: Text.NativeRendering; text: strings.t("disk"); color: root.cMute; font.family: Style.font.family; font.pixelSize: root.pBodySmall; anchors.baseline: dskValTxt.baseline }
                       Item { width: Math.max(0, parent.width - x - dskValTxt.implicitWidth); height: 1 }
-                      Text { id: dskValTxt; textFormat: Text.PlainText; renderType: Text.NativeRendering; text: Commons.I18n.formatNumber(root.diskPercent, 0) + "%"; color: root.cInk; font.family: Style.font.family; font.pixelSize: Style.font.subtitle + 1; font.bold: true }
+                      Text { id: dskValTxt; textFormat: Text.PlainText; renderType: Text.NativeRendering; text: Commons.I18n.formatNumber(root.diskPercent, 0) + "%"; color: root.cInk; font.family: Style.font.family; font.pixelSize: root.pSubtitle + 1; font.bold: true }
                     }
 
                     Item {
@@ -1883,7 +1889,7 @@ BarWidget {
                       text: Commons.I18n.formatNumber(root.diskUsedGb, 0) + " " + strings.t("of") + " " + Commons.I18n.formatNumber(root.diskTotalGb, 0) + " GB · " + Commons.I18n.formatNumber(root.diskFreeGb, 0) + " " + strings.t("free")
                       color: root.cMute
                       font.family: Style.font.family
-                      font.pixelSize: Style.font.caption
+                      font.pixelSize: root.pCaption
                     }
                   }
                 }
@@ -1905,29 +1911,29 @@ BarWidget {
               Row {
                 width: parent.width / 4
                 spacing: Style.space(5)
-                Text { textFormat: Text.PlainText; renderType: Text.NativeRendering; text: root.formatTemp(root.cpuTempC, false); color: root.tempColor(root.cpuTempC); font.family: Style.font.family; font.pixelSize: Style.font.body; font.bold: true }
-                Text { textFormat: Text.PlainText; renderType: Text.NativeRendering; text: strings.t("cpu"); color: root.cMute; font.family: Style.font.family; font.pixelSize: Style.font.caption }
+                Text { textFormat: Text.PlainText; renderType: Text.NativeRendering; text: root.formatTemp(root.cpuTempC, false); color: root.tempColor(root.cpuTempC); font.family: Style.font.family; font.pixelSize: root.pBody; font.bold: true }
+                Text { textFormat: Text.PlainText; renderType: Text.NativeRendering; text: strings.t("cpu"); color: root.cMute; font.family: Style.font.family; font.pixelSize: root.pCaption }
               }
 
               Row {
                 width: parent.width / 4
                 spacing: Style.space(5)
-                Text { textFormat: Text.PlainText; renderType: Text.NativeRendering; text: root.gpuTempC > 0 ? root.formatTemp(root.gpuTempC, false) : strings.t("unavailable"); color: root.gpuTempC > 0 ? root.tempColor(root.gpuTempC) : root.cMute; font.family: Style.font.family; font.pixelSize: Style.font.body; font.bold: true }
-                Text { textFormat: Text.PlainText; renderType: Text.NativeRendering; text: strings.t("gpu"); color: root.cMute; font.family: Style.font.family; font.pixelSize: Style.font.caption }
+                Text { textFormat: Text.PlainText; renderType: Text.NativeRendering; text: root.gpuTempC > 0 ? root.formatTemp(root.gpuTempC, false) : strings.t("unavailable"); color: root.gpuTempC > 0 ? root.tempColor(root.gpuTempC) : root.cMute; font.family: Style.font.family; font.pixelSize: root.pBody; font.bold: true }
+                Text { textFormat: Text.PlainText; renderType: Text.NativeRendering; text: strings.t("gpu"); color: root.cMute; font.family: Style.font.family; font.pixelSize: root.pCaption }
               }
 
               Row {
                 width: parent.width / 4
                 spacing: Style.space(5)
-                Text { textFormat: Text.PlainText; renderType: Text.NativeRendering; text: root.nvmeTempC > 0 ? root.formatTemp(root.nvmeTempC, false) : strings.t("unavailable"); color: root.nvmeTempC > 0 ? root.tempColor(root.nvmeTempC) : root.cMute; font.family: Style.font.family; font.pixelSize: Style.font.body; font.bold: true }
-                Text { textFormat: Text.PlainText; renderType: Text.NativeRendering; text: strings.t("nvme"); color: root.cMute; font.family: Style.font.family; font.pixelSize: Style.font.caption }
+                Text { textFormat: Text.PlainText; renderType: Text.NativeRendering; text: root.nvmeTempC > 0 ? root.formatTemp(root.nvmeTempC, false) : strings.t("unavailable"); color: root.nvmeTempC > 0 ? root.tempColor(root.nvmeTempC) : root.cMute; font.family: Style.font.family; font.pixelSize: root.pBody; font.bold: true }
+                Text { textFormat: Text.PlainText; renderType: Text.NativeRendering; text: strings.t("nvme"); color: root.cMute; font.family: Style.font.family; font.pixelSize: root.pCaption }
               }
 
               Row {
                 width: parent.width / 4
                 spacing: Style.space(5)
-                Text { textFormat: Text.PlainText; renderType: Text.NativeRendering; text: root.fanRpm > 0 ? Commons.I18n.formatNumber(root.fanRpm, 0) : strings.t("unavailable"); color: root.cInk; font.family: Style.font.family; font.pixelSize: Style.font.body; font.bold: true }
-                Text { textFormat: Text.PlainText; renderType: Text.NativeRendering; text: strings.t("fanRpm"); color: root.cMute; font.family: Style.font.family; font.pixelSize: Style.font.caption }
+                Text { textFormat: Text.PlainText; renderType: Text.NativeRendering; text: root.fanRpm > 0 ? Commons.I18n.formatNumber(root.fanRpm, 0) : strings.t("unavailable"); color: root.cInk; font.family: Style.font.family; font.pixelSize: root.pBody; font.bold: true }
+                Text { textFormat: Text.PlainText; renderType: Text.NativeRendering; text: strings.t("fanRpm"); color: root.cMute; font.family: Style.font.family; font.pixelSize: root.pCaption }
               }
             }
           }
@@ -1942,8 +1948,8 @@ BarWidget {
 
             Row {
               width: parent.width
-              Text { textFormat: Text.PlainText; renderType: Text.NativeRendering; text: strings.t("network") + " · " + root.netIface + (root.localIp !== "-" ? (" · " + root.localIp) : ""); color: root.cMute; font.family: Style.font.family; font.pixelSize: Style.font.caption; elide: Text.ElideRight; width: parent.width - netTotals.implicitWidth - Style.space(8) }
-              Text { id: netTotals; textFormat: Text.PlainText; renderType: Text.NativeRendering; text: "↓ " + root.formatBytes(root.totalRxBytes) + " ↑ " + root.formatBytes(root.totalTxBytes); color: root.cMute; font.family: Style.font.family; font.pixelSize: Style.font.caption }
+              Text { textFormat: Text.PlainText; renderType: Text.NativeRendering; text: strings.t("network") + " · " + root.netIface + (root.localIp !== "-" ? (" · " + root.localIp) : ""); color: root.cMute; font.family: Style.font.family; font.pixelSize: root.pCaption; elide: Text.ElideRight; width: parent.width - netTotals.implicitWidth - Style.space(8) }
+              Text { id: netTotals; textFormat: Text.PlainText; renderType: Text.NativeRendering; text: "↓ " + root.formatBytes(root.totalRxBytes) + " ↑ " + root.formatBytes(root.totalTxBytes); color: root.cMute; font.family: Style.font.family; font.pixelSize: root.pCaption }
             }
 
             Row {
@@ -1956,9 +1962,9 @@ BarWidget {
 
                 Row {
                   width: parent.width
-                  Text { textFormat: Text.PlainText; renderType: Text.NativeRendering; text: "↓ " + strings.t("down"); color: root.cMute; font.family: Style.font.family; font.pixelSize: Style.font.caption; anchors.baseline: dnValTxt.baseline }
+                  Text { textFormat: Text.PlainText; renderType: Text.NativeRendering; text: "↓ " + strings.t("down"); color: root.cMute; font.family: Style.font.family; font.pixelSize: root.pCaption; anchors.baseline: dnValTxt.baseline }
                   Item { width: Math.max(0, parent.width - x - dnValTxt.implicitWidth); height: 1 }
-                  Text { id: dnValTxt; textFormat: Text.PlainText; renderType: Text.NativeRendering; text: root.formatFullRate(root.rxBytesPerSec); color: root.cInk; font.family: Style.font.family; font.pixelSize: Style.font.subtitle; font.bold: true }
+                  Text { id: dnValTxt; textFormat: Text.PlainText; renderType: Text.NativeRendering; text: root.formatFullRate(root.rxBytesPerSec); color: root.cInk; font.family: Style.font.family; font.pixelSize: root.pSubtitle; font.bold: true }
                 }
 
                 Sparkline {
@@ -1976,9 +1982,9 @@ BarWidget {
 
                 Row {
                   width: parent.width
-                  Text { textFormat: Text.PlainText; renderType: Text.NativeRendering; text: "↑ " + strings.t("up"); color: root.cMute; font.family: Style.font.family; font.pixelSize: Style.font.caption; anchors.baseline: upValTxt.baseline }
+                  Text { textFormat: Text.PlainText; renderType: Text.NativeRendering; text: "↑ " + strings.t("up"); color: root.cMute; font.family: Style.font.family; font.pixelSize: root.pCaption; anchors.baseline: upValTxt.baseline }
                   Item { width: Math.max(0, parent.width - x - upValTxt.implicitWidth); height: 1 }
-                  Text { id: upValTxt; textFormat: Text.PlainText; renderType: Text.NativeRendering; text: root.formatFullRate(root.txBytesPerSec); color: root.cInk; font.family: Style.font.family; font.pixelSize: Style.font.subtitle; font.bold: true }
+                  Text { id: upValTxt; textFormat: Text.PlainText; renderType: Text.NativeRendering; text: root.formatFullRate(root.txBytesPerSec); color: root.cInk; font.family: Style.font.family; font.pixelSize: root.pSubtitle; font.bold: true }
                 }
 
                 Sparkline {
@@ -2002,7 +2008,7 @@ BarWidget {
 
             Row {
               width: parent.width
-              Text { textFormat: Text.PlainText; renderType: Text.NativeRendering; text: strings.t("processes"); color: root.cMute; font.family: Style.font.family; font.pixelSize: Style.font.caption; anchors.verticalCenter: parent.verticalCenter }
+              Text { textFormat: Text.PlainText; renderType: Text.NativeRendering; text: strings.t("processes"); color: root.cMute; font.family: Style.font.family; font.pixelSize: root.pCaption; anchors.verticalCenter: parent.verticalCenter }
               Item { width: Math.max(0, parent.width - x - procTabs.implicitWidth); height: 1 }
               Row {
                 id: procTabs
@@ -2046,7 +2052,7 @@ BarWidget {
                         text: modelData.name
                         color: root.cInk
                         font.family: Style.font.family
-                        font.pixelSize: Style.font.bodySmall
+                        font.pixelSize: root.pBodySmall
                         elide: Text.ElideRight
                       }
 
@@ -2055,7 +2061,7 @@ BarWidget {
                         text: modelData.pid
                         color: root.cMute
                         font.family: Style.font.family
-                        font.pixelSize: Style.font.caption
+                        font.pixelSize: root.pCaption
                         anchors.baseline: parent.children[0].baseline
                       }
                     }
@@ -2081,7 +2087,7 @@ BarWidget {
                       text: Commons.I18n.formatNumber(root.procTab === "cpu" ? modelData.cpu : modelData.mem, 1) + "%"
                       color: root.cInk
                       font.family: Style.font.family
-                      font.pixelSize: Style.font.bodySmall
+                      font.pixelSize: root.pBodySmall
                       anchors.verticalCenter: parent.verticalCenter
                     }
 
@@ -2105,7 +2111,7 @@ BarWidget {
                           text: "-9"
                           color: forceKillArea.containsMouse ? "#ffffff" : root.cBad
                           font.family: Style.font.family
-                          font.pixelSize: Style.font.caption
+                          font.pixelSize: root.pCaption
                         }
 
                         MouseArea {
@@ -2131,7 +2137,7 @@ BarWidget {
                           text: parent.parent.isArmed ? "✓" : "×"
                           color: parent.parent.isArmed ? "#ffffff" : (killArea.containsMouse ? root.cBad : root.cMute)
                           font.family: Style.font.family
-                          font.pixelSize: Style.font.bodySmall
+                          font.pixelSize: root.pBodySmall
                         }
 
                         MouseArea {
@@ -2161,20 +2167,20 @@ BarWidget {
 
           Row {
             spacing: Style.space(4)
-            Text { textFormat: Text.PlainText; renderType: Text.NativeRendering; text: "Tab"; color: root.cInk; font.family: Style.font.family; font.pixelSize: Style.font.caption }
-            Text { textFormat: Text.PlainText; renderType: Text.NativeRendering; text: strings.t("hintTab"); color: root.cMute; font.family: Style.font.family; font.pixelSize: Style.font.caption }
+            Text { textFormat: Text.PlainText; renderType: Text.NativeRendering; text: "Tab"; color: root.cInk; font.family: Style.font.family; font.pixelSize: root.pCaption }
+            Text { textFormat: Text.PlainText; renderType: Text.NativeRendering; text: strings.t("hintTab"); color: root.cMute; font.family: Style.font.family; font.pixelSize: root.pCaption }
           }
 
           Row {
             spacing: Style.space(4)
-            Text { textFormat: Text.PlainText; renderType: Text.NativeRendering; text: "T"; color: root.cInk; font.family: Style.font.family; font.pixelSize: Style.font.caption }
-            Text { textFormat: Text.PlainText; renderType: Text.NativeRendering; text: strings.t("hintTasks"); color: root.cMute; font.family: Style.font.family; font.pixelSize: Style.font.caption }
+            Text { textFormat: Text.PlainText; renderType: Text.NativeRendering; text: "T"; color: root.cInk; font.family: Style.font.family; font.pixelSize: root.pCaption }
+            Text { textFormat: Text.PlainText; renderType: Text.NativeRendering; text: strings.t("hintTasks"); color: root.cMute; font.family: Style.font.family; font.pixelSize: root.pCaption }
           }
 
           Row {
             spacing: Style.space(4)
-            Text { textFormat: Text.PlainText; renderType: Text.NativeRendering; text: "Esc"; color: root.cInk; font.family: Style.font.family; font.pixelSize: Style.font.caption }
-            Text { textFormat: Text.PlainText; renderType: Text.NativeRendering; text: strings.t("hintEsc"); color: root.cMute; font.family: Style.font.family; font.pixelSize: Style.font.caption }
+            Text { textFormat: Text.PlainText; renderType: Text.NativeRendering; text: "Esc"; color: root.cInk; font.family: Style.font.family; font.pixelSize: root.pCaption }
+            Text { textFormat: Text.PlainText; renderType: Text.NativeRendering; text: strings.t("hintEsc"); color: root.cMute; font.family: Style.font.family; font.pixelSize: root.pCaption }
           }
         }
       }
