@@ -29,7 +29,10 @@ Item {
   // Layout config exposed to child widgets (e.g. omarchy.tray reads layoutConfig.tray)
   readonly property var fallbackLayout: ({
     left: [{ id: "omarchy.menu" }, { id: "omarchy.workspaces" }],
-    centerBegin: [{ id: "omarchy.indicators" }],
+    centerBegin: [{
+      id: "omarchy.indicators",
+      items: ["PasswordlessSudo", "PasswordlessLogin", "ScreenRecording", "RemoteSession", "Reminder", "NightLight", "StayAwake"]
+    }],
     center: [{ id: "omarchy.clock" }],
     centerEnd: [{ id: "omarchy.elsewhen" }, { id: "omarchy.weather" }, { id: "omarchy.system-update" }],
     right: [
@@ -937,12 +940,54 @@ Item {
             border.width: 1
             border.color: root.colorBorderAccent
 
+            readonly property bool centerEndAreaHovered: hiddenCenterEndHover.hovered || centerEndRevealHover.hovered
+            property bool centerEndHoverHeld: false
+            readonly property bool centerEndPopoutOpen: {
+              if (!root.activePopout) return false
+              for (var i = 0; i < root.mountedSlots.length; i++) {
+                var rec = root.mountedSlots[i]
+                if (rec && rec.item === root.activePopout) return rec.region === "centerEnd"
+              }
+              return false
+            }
+            readonly property bool centerEndRevealed: centerEndHoverHeld || centerEndPopoutOpen
+
+            onCenterEndAreaHoveredChanged: {
+              if (centerEndAreaHovered) {
+                centerEndHideTimer.stop()
+                centerEndHoverHeld = true
+              } else {
+                centerEndHideTimer.restart()
+              }
+            }
+
+            Timer {
+              id: centerEndHideTimer
+              interval: 150
+              onTriggered: if (!centerGroup.centerEndAreaHovered) centerGroup.centerEndHoverHeld = false
+            }
+
+            // Hover zone to the right of the calendar pill so moving there reveals centerEnd widgets
+            Item {
+              id: hiddenCenterEndZone
+              z: -1
+              readonly property real reach: centerEndRow.implicitWidth * (centerGroup.centerEndRevealed ? 0.5 : 1.0)
+              x: centerGroup.width - 12
+              y: 0
+              width: 12 + reach
+              height: centerGroup.height
+
+              HoverHandler {
+                id: hiddenCenterEndHover
+              }
+            }
+
             RowLayout {
               id: centerRow
               anchors.centerIn: parent
               spacing: 8
 
-              // Indicators (screen recording / webcam / night light / DND / reminder)
+              // Indicators (screen recording / webcam / night light / reminder)
               WidgetSlot {
                 widgetId: "omarchy.indicators"
                 region: "centerBegin"
@@ -958,23 +1003,55 @@ Item {
                 fallbackSource: Qt.resolvedUrl("../user.calendar-panel/BarWidget.qml")
               }
 
-              // CenterEnd widgets (Weather, Elsewhen, SystemUpdate) - now directly clickable!
-              WidgetSlot {
-                widgetId: "omarchy.weather"
-                region: "centerEnd"
-                hostWindow: barWindow
-              }
+              // CenterEnd widgets (Weather, Elsewhen, SystemUpdate) - hidden until hovered
+              Item {
+                id: centerEndReveal
+                readonly property real targetWidth: centerEndRow.implicitWidth
+                property real revealProgress: centerGroup.centerEndRevealed ? 1.0 : 0.0
 
-              WidgetSlot {
-                widgetId: "omarchy.elsewhen"
-                region: "centerEnd"
-                hostWindow: barWindow
-              }
+                Behavior on revealProgress {
+                  NumberAnimation {
+                    duration: 160
+                    easing.type: Easing.OutCubic
+                  }
+                }
 
-              WidgetSlot {
-                widgetId: "omarchy.system-update"
-                region: "centerEnd"
-                hostWindow: barWindow
+                visible: width > 0.5 || centerGroup.centerEndRevealed
+                Layout.preferredWidth: Math.round(targetWidth * revealProgress)
+                Layout.preferredHeight: centerEndRow.implicitHeight
+                implicitWidth: Layout.preferredWidth
+                implicitHeight: Layout.preferredHeight
+                clip: true
+                opacity: revealProgress
+
+                HoverHandler {
+                  id: centerEndRevealHover
+                }
+
+                RowLayout {
+                  id: centerEndRow
+                  anchors.verticalCenter: parent.verticalCenter
+                  anchors.left: parent.left
+                  spacing: 8
+
+                  WidgetSlot {
+                    widgetId: "omarchy.weather"
+                    region: "centerEnd"
+                    hostWindow: barWindow
+                  }
+
+                  WidgetSlot {
+                    widgetId: "omarchy.elsewhen"
+                    region: "centerEnd"
+                    hostWindow: barWindow
+                  }
+
+                  WidgetSlot {
+                    widgetId: "omarchy.system-update"
+                    region: "centerEnd"
+                    hostWindow: barWindow
+                  }
+                }
               }
             }
           }
@@ -1133,7 +1210,15 @@ Item {
                 }
               }
 
-              // 9. SwayNC Notification Center
+              // 9. Sticky Notes
+              WidgetSlot {
+                widgetId: "io.github.charismapribadi.sticky-notes"
+                region: "right"
+                hostWindow: barWindow
+                fallbackSource: Qt.resolvedUrl("../io.github.charismapribadi.sticky-notes/BarWidget.qml")
+              }
+
+              // 10. SwayNC Notification Center
               WidgetSlot {
                 widgetId: "user.notification-center"
                 region: "right"

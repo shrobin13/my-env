@@ -790,9 +790,22 @@ BarWidget {
     onClicked: function(mouse) {
       if (root.bar) root.bar.hideTooltip(root)
       if (mouse.button === Qt.RightButton) {
-        root.pollStats()
+        if (root.popupOpen && root.taskManagerOpen && !root.settingsOpen) {
+          root.popupOpen = false
+        } else {
+          root.settingsOpen = false
+          root.taskManagerOpen = true
+          root.popupOpen = true
+          root.pollProcs(true)
+        }
       } else {
-        root.popupOpen = !root.popupOpen
+        if (root.popupOpen && !root.taskManagerOpen) {
+          root.popupOpen = false
+        } else {
+          root.settingsOpen = false
+          root.taskManagerOpen = false
+          root.popupOpen = true
+        }
       }
     }
   }
@@ -1476,6 +1489,11 @@ BarWidget {
             Row {
               id: taskSortBtns
               spacing: Style.space(4)
+              FlatBtn {
+                label: root.paused ? strings.t("resume") : strings.t("pause")
+                active: root.paused
+                onClicked: root.paused = !root.paused
+              }
               FlatBtn { label: strings.t("cpu"); active: root.taskSort === "cpu"; onClicked: root.taskSort = "cpu" }
               FlatBtn { label: strings.t("mem"); active: root.taskSort === "mem"; onClicked: root.taskSort = "mem" }
               FlatBtn { label: strings.t("pidLabel"); active: root.taskSort === "pid"; onClicked: root.taskSort = "pid" }

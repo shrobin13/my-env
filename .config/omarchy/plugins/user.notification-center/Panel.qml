@@ -32,10 +32,6 @@ Panel {
     return count
   }
 
-  readonly property real neededWidth: unreadCount > 0
-    ? Math.max(Style.bar.iconSlot + Style.space(20), Style.space(48))
-    : (Style.bar.iconSlot + Style.space(8))
-
   readonly property color foreground: bar ? bar.foreground : Commons.Color.foreground
   readonly property color dimColor: Qt.rgba(foreground.r, foreground.g, foreground.b, 0.65)
   readonly property string manageScript: decodeURIComponent(Qt.resolvedUrl("manage.py").toString().replace(/^file:\/\//, ""))
@@ -125,23 +121,16 @@ Panel {
     onTriggered: root.updateNotifications()
   }
 
-  // Spacing to guarantee breathing room and no collisions
-  implicitWidth: button.implicitWidth + Style.space(8)
+  implicitWidth: button.implicitWidth
   implicitHeight: button.implicitHeight
 
   // ---- Status Bar Button ----
   BarIconButton {
     id: button
     anchors.fill: parent
-    anchors.leftMargin: Style.space(4)
-    anchors.rightMargin: Style.space(4)
     bar: root.bar
-    text: root.dndActive ? "\uf1f6" : "\uf0f3"
+    text: root.dndActive ? "\u{F009B}" : (root.unreadCount > 0 ? "\u{F116B}" : "\u{F009A}")
     active: root.opened
-    slotSize: root.neededWidth
-    fixedWidth: bar && bar.vertical ? -1 : root.neededWidth
-    fixedHeight: bar && bar.vertical ? root.neededWidth : -1
-    labelText: root.unreadCount > 0 ? (root.unreadCount > 99 ? "99+" : String(root.unreadCount)) : ""
     tooltipText: root.dndActive
       ? strings.t("dnd")
       : (root.unreadCount > 0
