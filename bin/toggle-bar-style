@@ -36,7 +36,11 @@ else
   echo "Switched to custom Floating Bar"
 fi
 
-if command -v omarchy >/dev/null 2>&1; then
+if command -v omarchy-shell >/dev/null 2>&1; then
+  if ! omarchy-shell shell reloadConfig >/dev/null 2>&1; then
+    omarchy-shell -q shell rescanPlugins >/dev/null 2>&1 || true
+  fi
+elif command -v omarchy >/dev/null 2>&1; then
   omarchy restart shell
 fi
 
