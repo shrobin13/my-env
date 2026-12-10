@@ -86,9 +86,11 @@ Panel {
     directory: Qt.resolvedUrl("i18n")
   }
 
+  readonly property string stateDir: (Quickshell.env("XDG_STATE_HOME") || (Quickshell.env("HOME") + "/.local/state")) + "/omarchy/notifications"
+
   FileView {
     id: historyFile
-    path: Quickshell.env("HOME") + "/.local/state/omarchy/notifications/history.json"
+    path: root.stateDir + "/history.json"
     watchChanges: true
     printErrors: false
     onFileChanged: reload()
@@ -97,7 +99,7 @@ Panel {
 
   FileView {
     id: liveFile
-    path: Quickshell.env("HOME") + "/.local/state/omarchy/notifications/live.json"
+    path: root.stateDir + "/live.json"
     watchChanges: true
     printErrors: false
     onFileChanged: reload()
@@ -106,7 +108,7 @@ Panel {
 
   FileView {
     id: quietFile
-    path: Quickshell.env("HOME") + "/.local/state/omarchy/notifications/quiet.json"
+    path: root.stateDir + "/quiet.json"
     watchChanges: true
     printErrors: false
     onFileChanged: reload()

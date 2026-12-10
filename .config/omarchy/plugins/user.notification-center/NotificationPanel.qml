@@ -64,7 +64,7 @@ Item {
   Timer {
     id: snoozeExpiryTimer
     running: panelRoot.panelOpened && panelRoot.nextSnoozeExpiry > 0
-    interval: Math.max(1000, (panelRoot.nextSnoozeExpiry - panelRoot.filterEpochSec) * 1000)
+    interval: Math.min(2147483647, Math.max(1000, (panelRoot.nextSnoozeExpiry - panelRoot.filterEpochSec) * 1000))
     repeat: false
     onTriggered: {
       panelRoot.filterEpochSec = Math.floor(Date.now() / 1000)
@@ -191,53 +191,35 @@ Item {
     }
   }
 
-  // Live filter counts
-  readonly property int countAll: {
-    var c = 0
-    for (var i = 0; i < panelRoot.activeNotifications.length; i++) {
-      var it = panelRoot.activeNotifications[i]
-      if (!Model.isSnoozed(panelRoot.userState, it.key, panelRoot.filterEpochSec) && !Model.isMuted(panelRoot.userState, it.app)) c++
+  // Live filter counts (single-pass aggregation)
+  readonly property var filterCounts: {
+    var all = 0, unread = 0, urgent = 0, messages = 0, pinned = 0, snoozed = 0
+    var list = panelRoot.activeNotifications
+    var state = panelRoot.userState
+    var epoch = panelRoot.filterEpochSec
+    var unreadOpen = panelRoot.unreadAtOpen
+    for (var i = 0; i < list.length; i++) {
+      var it = list[i]
+      if (Model.isPinned(state, it.key)) pinned++
+      if (Model.isSnoozed(state, it.key, epoch)) {
+        snoozed++
+        continue
+      }
+      if (Model.isMuted(state, it.app)) continue
+      all++
+      if (!Model.isRead(state, it.key) || Boolean(unreadOpen[it.key])) unread++
+      if (it.urgency === 2) urgent++
+      if (Model.supportsReply(it)) messages++
     }
-    return c
+    return { all: all, unread: unread, urgent: urgent, messages: messages, pinned: pinned, snoozed: snoozed }
   }
 
-  readonly property int countUnread: {
-    var c = 0
-    for (var i = 0; i < panelRoot.activeNotifications.length; i++) {
-      var it = panelRoot.activeNotifications[i]
-      var visibleUnread = !Model.isRead(panelRoot.userState, it.key) || Boolean(panelRoot.unreadAtOpen[it.key])
-      if (visibleUnread && !Model.isSnoozed(panelRoot.userState, it.key, panelRoot.filterEpochSec) && !Model.isMuted(panelRoot.userState, it.app)) c++
-    }
-    return c
-  }
-
-  readonly property int countUrgent: {
-    var c = 0
-    for (var i = 0; i < panelRoot.activeNotifications.length; i++) {
-      var it = panelRoot.activeNotifications[i]
-      if (it.urgency === 2 && !Model.isSnoozed(panelRoot.userState, it.key, panelRoot.filterEpochSec) && !Model.isMuted(panelRoot.userState, it.app)) c++
-    }
-    return c
-  }
-
-  readonly property int countMessages: {
-    var c = 0
-    for (var i = 0; i < panelRoot.activeNotifications.length; i++) {
-      var it = panelRoot.activeNotifications[i]
-      if (Model.supportsReply(it) && !Model.isSnoozed(panelRoot.userState, it.key, panelRoot.filterEpochSec) && !Model.isMuted(panelRoot.userState, it.app)) c++
-    }
-    return c
-  }
-
-  readonly property int countPinned: {
-    var c = 0
-    for (var i = 0; i < panelRoot.activeNotifications.length; i++) {
-      if (Model.isPinned(panelRoot.userState, panelRoot.activeNotifications[i].key)) c++
-    }
-    return c
-  }
-
-  readonly property int countSnoozed: Model.countSnoozed(panelRoot.activeNotifications, panelRoot.userState, panelRoot.filterEpochSec)
+  readonly property int countAll: filterCounts.all
+  readonly property int countUnread: filterCounts.unread
+  readonly property int countUrgent: filterCounts.urgent
+  readonly property int countMessages: filterCounts.messages
+  readonly property int countPinned: filterCounts.pinned
+  readonly property int countSnoozed: filterCounts.snoozed
   readonly property int countMuted: Object.keys(panelRoot.userState.mutedApps || {}).length
 
   // Number of clearable (non-pinned) items currently visible

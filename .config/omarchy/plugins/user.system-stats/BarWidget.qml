@@ -94,6 +94,7 @@ BarWidget {
 
   // Runtime state
   property bool popupOpen: false
+  onPopupOpenChanged: if (popupOpen) root.pollStats()
   property bool settingsOpen: false
   property bool taskManagerOpen: false
   property bool paused: false
@@ -209,8 +210,8 @@ BarWidget {
     else if (key === "tempCritC") tempCritC = value
 
     if (root.bar) {
-      var arg = isJson ? (JSON.stringify(value) + " --json") : String(value)
-      root.bar.run("omarchy bar set user.system-stats " + key + " " + arg)
+      var arg = isJson ? (Util.shellQuote(JSON.stringify(value)) + " --json") : Util.shellQuote(String(value))
+      root.bar.run("omarchy bar set user.system-stats " + Util.shellQuote(key) + " " + arg)
     }
   }
 
@@ -558,57 +559,61 @@ BarWidget {
     id: probeProcess
     command: [
       "sh", "-c",
-      "awk '/^cpu /{print \"CPU\", $2, $3, $4, $5, $6, $7, $8, $9} /^cpu[0-9]+ /{idle=$5+$6; tot=0; for(i=2;i<=NF;i++) tot+=$i; printf \"%s%d:%d\", (c++?\" \":\"CORES \"), tot-idle, tot} END{if(c) print \"\"}' /proc/stat; "
-      + "awk '/^cpu MHz/{s+=$4; n++} END{if(n>0) printf \"CPUFREQ %.0f\\n\", s/n; else print \"CPUFREQ 0\"}' /proc/cpuinfo; "
+      "awk '/^cpu /{print \"CPU\", $2, $3, $4, $5, $6, $7, $8, $9} /^cpu[0-9]+ /{if(full==\"1\"){idle=$5+$6; tot=0; for(i=2;i<=NF;i++) tot+=$i; printf \"%s%d:%d\", (c++?\" \":\"CORES \"), tot-idle, tot}} END{if(c) print \"\"}' full=\"$1\" /proc/stat; "
+      + "if [ \"$1\" = \"1\" ]; then awk '/^cpu MHz/{s+=$4; n++} END{if(n>0) printf \"CPUFREQ %.0f\\n\", s/n; else print \"CPUFREQ 0\"}' /proc/cpuinfo; fi; "
       + "awk '/^MemTotal:/{mt=$2} /^MemAvailable:/{ma=$2} /^SwapTotal:/{st=$2} /^SwapFree:/{sf=$2} END{printf \"MEM %d %d %d %d\\n\", mt, ma, st, sf}' /proc/meminfo; "
       + "cput=0; gput=0; nvmet=0; fan=0; "
       + "for h in /sys/class/hwmon/hwmon*; do "
-      + "  name=$(cat \"$h/name\" 2>/dev/null); "
+      + "  read -r name < \"$h/name\" 2>/dev/null || name=\"\"; "
       + "  case \"$name\" in "
-      + "    coretemp|k10temp|zenpower) [ \"$cput\" -eq 0 ] && [ -r \"$h/temp1_input\" ] && cput=$(cat \"$h/temp1_input\" 2>/dev/null || echo 0) ;; "
-      + "    amdgpu|nouveau|radeon) [ \"$gput\" -eq 0 ] && [ -r \"$h/temp1_input\" ] && gput=$(cat \"$h/temp1_input\" 2>/dev/null || echo 0) ;; "
-      + "    nvme) [ \"$nvmet\" -eq 0 ] && [ -r \"$h/temp1_input\" ] && nvmet=$(cat \"$h/temp1_input\" 2>/dev/null || echo 0) ;; "
+      + "    coretemp|k10temp|zenpower) [ \"$cput\" -eq 0 ] && [ -r \"$h/temp1_input\" ] && { read -r cput < \"$h/temp1_input\" 2>/dev/null || cput=0; } ;; "
+      + "    amdgpu|nouveau|radeon) [ \"$gput\" -eq 0 ] && [ -r \"$h/temp1_input\" ] && { read -r gput < \"$h/temp1_input\" 2>/dev/null || gput=0; } ;; "
+      + "    nvme) [ \"$nvmet\" -eq 0 ] && [ -r \"$h/temp1_input\" ] && { read -r nvmet < \"$h/temp1_input\" 2>/dev/null || nvmet=0; } ;; "
       + "    dell_ddv|dell_smm|thinkpad|asus*|nct*|it87*) "
-      + "      [ \"$fan\" -eq 0 ] && [ -r \"$h/fan1_input\" ] && fan=$(cat \"$h/fan1_input\" 2>/dev/null || echo 0); "
-      + "      [ \"$gput\" -eq 0 ] && [ -r \"$h/temp2_input\" ] && gput=$(cat \"$h/temp2_input\" 2>/dev/null || echo 0) ;; "
+      + "      [ \"$fan\" -eq 0 ] && [ -r \"$h/fan1_input\" ] && { read -r fan < \"$h/fan1_input\" 2>/dev/null || fan=0; }; "
+      + "      [ \"$gput\" -eq 0 ] && [ -r \"$h/temp2_input\" ] && { read -r gput < \"$h/temp2_input\" 2>/dev/null || gput=0; } ;; "
       + "  esac; "
       + "done; "
       + "if [ \"$cput\" -eq 0 ]; then "
       + "  for z in /sys/class/thermal/thermal_zone*; do "
-      + "    t=$(cat \"$z/type\" 2>/dev/null); "
-      + "    case \"$t\" in x86_pkg_temp|TCPU) [ -r \"$z/temp\" ] && cput=$(cat \"$z/temp\" 2>/dev/null || echo 0) && break ;; esac; "
+      + "    read -r t < \"$z/type\" 2>/dev/null || t=\"\"; "
+      + "    case \"$t\" in x86_pkg_temp|TCPU) [ -r \"$z/temp\" ] && { read -r cput < \"$z/temp\" 2>/dev/null || cput=0; } && break ;; esac; "
       + "  done; "
       + "fi; "
       + "echo \"SENSORS ${cput:-0} ${gput:-0} ${nvmet:-0} ${fan:-0}\"; "
       + "gpu=\"NA 0 0 0\"; "
       + "for c in /sys/class/drm/card*; do "
       + "  if [ -r \"$c/gt/gt0/rc6_residency_ms\" ]; then "
-      + "    rc6=$(cat \"$c/gt/gt0/rc6_residency_ms\" 2>/dev/null); "
-      + "    cur=$(cat \"$c/gt_act_freq_mhz\" 2>/dev/null); "
-      + "    max=$(cat \"$c/gt_max_freq_mhz\" 2>/dev/null); "
+      + "    read -r rc6 < \"$c/gt/gt0/rc6_residency_ms\" 2>/dev/null || rc6=0; "
+      + "    read -r cur < \"$c/gt_act_freq_mhz\" 2>/dev/null || cur=0; "
+      + "    read -r max < \"$c/gt_max_freq_mhz\" 2>/dev/null || max=0; "
       + "    gpu=\"RC6 ${rc6:-0} ${cur:-0} ${max:-0}\"; break; "
       + "  elif [ -r \"$c/device/gpu_busy_percent\" ]; then "
-      + "    busy=$(cat \"$c/device/gpu_busy_percent\" 2>/dev/null); "
+      + "    read -r busy < \"$c/device/gpu_busy_percent\" 2>/dev/null || busy=0; "
       + "    gpu=\"PCT ${busy:-0} 0 0\"; break; "
       + "  fi; "
       + "done; "
       + "echo \"GPU $gpu\"; "
-      + "df -B1 / | awk 'NR==2{print \"DISK\", $2, $3, $4}'; "
+      + "if [ \"$1\" = \"1\" ]; then df -B1 / | awk 'NR==2{print \"DISK\", $2, $3, $4}'; fi; "
       + "rx=0; tx=0; ifaces=\"\"; "
       + "for d in /sys/class/net/*; do "
       + "  [ -e \"$d/device\" ] || continue; "
       + "  iface=${d##*/}; "
-      + "  r=$(cat \"$d/statistics/rx_bytes\" 2>/dev/null || echo 0); "
-      + "  t=$(cat \"$d/statistics/tx_bytes\" 2>/dev/null || echo 0); "
+      + "  read -r r < \"$d/statistics/rx_bytes\" 2>/dev/null || r=0; "
+      + "  read -r t < \"$d/statistics/tx_bytes\" 2>/dev/null || t=0; "
       + "  rx=$((rx + r)); tx=$((tx + t)); "
-      + "  op=$(cat \"$d/operstate\" 2>/dev/null); "
+      + "  read -r op < \"$d/operstate\" 2>/dev/null || op=\"\"; "
       + "  [ \"$op\" = \"up\" ] && ifaces=\"${ifaces:+$ifaces,}$iface\"; "
       + "done; "
       + "echo \"NET $rx $tx ${ifaces:--}\"; "
-      + "ip=$(ip -4 -o addr show scope global 2>/dev/null | awk 'NR==1{split($4,a,\"/\"); print a[1]}'); "
-      + "echo \"IP ${ip:--}\"; "
-      + "read -r l1 l5 l15 _ < /proc/loadavg; echo \"LOAD $l1 $l5 $l15\"; "
-      + "read -r up _ < /proc/uptime; echo \"UP ${up%.*}\""
+      + "if [ \"$1\" = \"1\" ]; then "
+      + "  ip=$(ip -4 -o addr show scope global 2>/dev/null | awk 'NR==1{split($4,a,\"/\"); print a[1]}'); "
+      + "  echo \"IP ${ip:--}\"; "
+      + "  read -r l1 l5 l15 _ < /proc/loadavg; echo \"LOAD $l1 $l5 $l15\"; "
+      + "  read -r up _ < /proc/uptime; echo \"UP ${up%.*}\"; "
+      + "fi",
+      "probe",
+      root.popupOpen ? "1" : "0"
     ]
     stdout: StdioCollector {
       waitForEnd: true
@@ -855,11 +860,12 @@ BarWidget {
     property color strokeColor: root.cAccent
     property real maxValue: 100
 
-    onValuesChanged: requestPaint()
-    onStrokeColorChanged: requestPaint()
-    onMaxValueChanged: requestPaint()
-    onWidthChanged: requestPaint()
-    onHeightChanged: requestPaint()
+    onValuesChanged: if (root.popupOpen) requestPaint()
+    onStrokeColorChanged: if (root.popupOpen) requestPaint()
+    onMaxValueChanged: if (root.popupOpen) requestPaint()
+    onWidthChanged: if (root.popupOpen) requestPaint()
+    onHeightChanged: if (root.popupOpen) requestPaint()
+    onVisibleChanged: if (visible) requestPaint()
 
     onPaint: {
       var ctx = getContext("2d")
@@ -1478,7 +1484,7 @@ BarWidget {
           Row {
             id: taskSortRow
             width: parent.width
-            readonly property var tasksModel: root.filteredTasks()
+            readonly property var tasksModel: root.taskManagerOpen ? root.filteredTasks() : []
 
             Text {
               textFormat: Text.PlainText; renderType: Text.NativeRendering

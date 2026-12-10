@@ -205,12 +205,14 @@ PanelWindow {
     }
     var targetDate = dueDateInput.text.trim() || selectedDateKey
     if (newItemKind === "event") {
+      if (addEventProc.running) return
       addEventProc.command = [
         "python3", manageScript, "add-event",
         targetDate, t, startInput.text.trim(), endInput.text.trim(), activeLocalIcsPath
       ]
       addEventProc.running = true
     } else {
+      if (addTaskProc.running) return
       addTaskProc.command = [
         "python3", manageScript, "add-task",
         targetDate, t, startInput.text.trim(), newTaskPriority, activeTasksPath
@@ -244,7 +246,7 @@ PanelWindow {
   }
 
   function deleteLocalEvent(uid) {
-    if (!uid) return
+    if (!uid || deleteEventProc.running) return
     deleteEventProc.command = ["python3", manageScript, "delete-event", uid, activeLocalIcsPath]
     deleteEventProc.running = true
   }

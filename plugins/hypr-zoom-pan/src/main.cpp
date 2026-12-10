@@ -286,8 +286,10 @@ void checkSuspendOrSessionReset() {
         g_state->monCams.clear();
         g_state->targetZoom = 1.0;
         g_state->lastSyncedExternal = 1.0;
-        if (g_pCompositor && !g_pCompositor->m_isShuttingDown)
+        if (g_pCompositor && !g_pCompositor->m_isShuttingDown && !g_state->applyingZoom) {
+            SBoolGuard guard(g_state->applyingZoom);
             applyZoomFactorLua(1.0);
+        }
         damageAllMonitors();
         return;
     }
@@ -297,8 +299,10 @@ void checkSuspendOrSessionReset() {
         g_state->monCams.clear();
         g_state->targetZoom = 1.0;
         g_state->lastSyncedExternal = 1.0;
-        if (!g_pCompositor->m_isShuttingDown)
+        if (!g_pCompositor->m_isShuttingDown && !g_state->applyingZoom) {
+            SBoolGuard guard(g_state->applyingZoom);
             applyZoomFactorLua(1.0);
+        }
         damageAllMonitors();
     }
 }
@@ -458,7 +462,8 @@ void hkZoomWithDetachedCamera(void* thisptr, Render::CRenderContext& ctx, CBox& 
     const double zoomD = effectiveZoomOnMonitor(mon);
     const float  zoom  = static_cast<float>(zoomD);
     if (zoom <= 1.0001f) {
-        g_state->monCams.erase(mon->m_id);
+        if (!g_state->monCams.empty())
+            g_state->monCams.erase(mon->m_id);
         orig(thisptr, ctx, result);
         return;
     }
@@ -509,6 +514,12 @@ void hkOnMouseMoved(void* thisptr, IPointer::SMotionEvent e) {
         return;
     }
 
+    // Fast path when unzoomed and idle: skip monitor scans and map lookups
+    if (g_state->dragState == eDragState::IDLE && g_state->monCams.empty() && g_state->targetZoom <= 1.0001) {
+        orig(thisptr, std::move(e));
+        return;
+    }
+
     // Handle simple grab-to-pan while SUPER+SHIFT+left is held
     if (g_state->dragState == eDragState::PANNING) {
         if (isSessionLockedSafe() || isPointerLockedSafe() || !g_pCompositor->m_sessionActive) {
@@ -526,6 +537,12 @@ void hkOnMouseMoved(void* thisptr, IPointer::SMotionEvent e) {
 
         const double zoom = effectiveZoomOnMonitor(mon);
         if (zoom <= 1.0001 || !hasSuperShiftHeld()) {
+            endDrag(true);
+            orig(thisptr, std::move(e));
+            return;
+        }
+
+        if (!Pointer::mgr()) {
             endDrag(true);
             orig(thisptr, std::move(e));
             return;
@@ -565,8 +582,12 @@ void hkOnMouseMoved(void* thisptr, IPointer::SMotionEvent e) {
                 constexpr double barrierThresh = 24.0;
                 Vector2D         proposed      = ptrGlobal + e.delta;
 
-                const double clampedY = std::clamp(proposed.y, visTop + eps, visBottom - eps);
-                const double clampedX = std::clamp(proposed.x, visLeft + eps, visRight - eps);
+                const double clampedY = (visBottom - eps > visTop + eps)
+                                            ? std::clamp(proposed.y, visTop + eps, visBottom - eps)
+                                            : (visTop + visBottom) * 0.5;
+                const double clampedX = (visRight - eps > visLeft + eps)
+                                            ? std::clamp(proposed.x, visLeft + eps, visRight - eps)
+                                            : (visLeft + visRight) * 0.5;
 
                 bool crossedX = false;
                 if (proposed.x < visLeft) {
@@ -790,7 +811,11 @@ SDispatchResult handleZoomDispatch(const std::string& arg) {
         resetZoomAndDrag(true);
     } else if (arg.rfind("set ", 0) == 0) {
         try {
-            const double val = std::stod(arg.substr(4));
+            const std::string raw = arg.substr(4);
+            std::size_t       pos = 0;
+            const double      val = std::stod(raw, &pos);
+            if (pos != raw.size() || !std::isfinite(val) || val <= 0.0)
+                return {.success = false, .error = "invalid zoom factor"};
             setZoomFactor(val, true);
         } catch (...) {
             return {.success = false, .error = "invalid zoom factor"};

@@ -77,15 +77,13 @@ Item {
   readonly property color themeBg: Commons.Color.background ? Commons.Color.background : "#0b1a14"
   readonly property color themeFg: Commons.Color.foreground ? Commons.Color.foreground : "#e6f4ec"
   readonly property color themeMuted: Commons.Color.muted ? Commons.Color.muted : "#7f9a8c"
-  readonly property color themeAccent: (settings && settings.accentOverride)
-    ? settings.accentOverride
-    : (Commons.Color.accent ? Commons.Color.accent : "#8fe3b8")
+  readonly property color themeAccent: Commons.Color.accent ? Commons.Color.accent : "#8fe3b8"
 
   readonly property color colorBarBg: Qt.rgba(themeBg.r, themeBg.g, themeBg.b, 0.88)
   readonly property color colorBorderNormal: Qt.rgba(themeAccent.r, themeAccent.g, themeAccent.b, 0.28)
-  readonly property color colorBorderAccent: (settings && settings.accentOverride)
-    ? settings.accentOverride
-    : (Commons.Color.popups && Commons.Color.popups.border ? Commons.Color.popups.border : Qt.rgba(themeAccent.r, themeAccent.g, themeAccent.b, 0.72))
+  readonly property color colorBorderAccent: (Commons.Color.popups && Commons.Color.popups.border)
+    ? Commons.Color.popups.border
+    : Qt.rgba(themeAccent.r, themeAccent.g, themeAccent.b, 0.72)
   readonly property color colorPrimaryText: themeFg
   readonly property color colorSecondaryText: Qt.rgba(themeFg.r, themeFg.g, themeFg.b, 0.68)
   readonly property color colorDimText: themeMuted
@@ -398,7 +396,7 @@ Item {
   Process {
     id: barHiddenProbe
     running: true
-    command: ["bash", "-c", "[[ -f $HOME/.local/state/omarchy/toggles/bar-off ]] && echo yes || echo no"]
+    command: ["sh", "-c", "[ -f \"$1\" ] && echo yes || echo no", "bar-off-probe", root.stateHome + "/omarchy/toggles/bar-off"]
     stdout: SplitParser { onRead: function(line) { root.barHidden = String(line).trim() === "yes" } }
   }
 
@@ -654,9 +652,13 @@ Item {
           return ids.concat(guests)
         }
 
+        function escapeLuaStr(s) {
+          return String(s || "").replace(/\\/g, "\\\\").replace(/"/g, '\\"')
+        }
+
         function focusWorkspace(id) {
           if (blockOf(id) === wsBlock) {
-            root.run("hyprctl dispatch " + Util.shellQuote("o.workspaces.focus(" + slotOf(id) + ", \"" + monitorName + "\")"))
+            root.run("hyprctl dispatch " + Util.shellQuote("o.workspaces.focus(" + slotOf(id) + ", \"" + escapeLuaStr(monitorName) + "\")"))
           } else {
             root.run("hyprctl dispatch " + Util.shellQuote("hl.dsp.focus({ workspace = \"" + id + "\" })"))
           }
@@ -665,7 +667,7 @@ Item {
         function cycleWorkspaceLayout() {
           var cmd = "omarchy-hyprland-workspace-layout-toggle"
           if (monitor && !monitor.focused && monitorName) {
-            cmd = "hyprctl dispatch " + Util.shellQuote("hl.dsp.focus({ monitor = \"" + monitorName + "\" })") + " >/dev/null && " + cmd
+            cmd = "hyprctl dispatch " + Util.shellQuote("hl.dsp.focus({ monitor = \"" + escapeLuaStr(monitorName) + "\" })") + " >/dev/null && " + cmd
           }
           root.run(cmd)
         }
@@ -835,7 +837,7 @@ Item {
 
               Process {
                 id: toggleBarProc
-                command: ["bash", "-c", "toggle-bar-style 2>/dev/null || \"$HOME/.local/bin/toggle-bar-style\" 2>/dev/null || \"$HOME/Work/my-config/bin/toggle-bar-style\""]
+                command: ["sh", "-c", "command -v toggle-bar-style >/dev/null 2>&1 && exec toggle-bar-style || exec \"$HOME/.local/bin/toggle-bar-style\""]
               }
 
               // Divider line

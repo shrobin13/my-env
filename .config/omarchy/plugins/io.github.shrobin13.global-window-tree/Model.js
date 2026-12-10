@@ -273,7 +273,7 @@ function focusSequence(address, monitorName, workspaceId) {
         "sh", "-c",
         'hyprctl dispatch "hl.dsp.focus({ monitor = \\"$1\\" })" >/dev/null 2>&1; '
         + 'hyprctl dispatch "hl.dsp.focus({ window = \\"address:$2\\" })" >/dev/null 2>&1',
-        "global-window-tree", monitor, address
+        "global-window-tree", String(monitor || "").replace(/\\/g, "\\\\").replace(/"/g, '\\"'), address
       ]
     }
   ];

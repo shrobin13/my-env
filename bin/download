@@ -14,15 +14,15 @@ DL_SOCKET_TIMEOUT="${DL_SOCKET_TIMEOUT:-30}"
 DL_THROTTLE_RATE="${DL_THROTTLE_RATE:-100K}"
 DL_HISTORY_LOG="${DL_HISTORY_LOG:-${XDG_CACHE_HOME:-$HOME/.cache}/download/history.log}"
 
-_dl_red()    { print -P "%F{red}%B$*%b%f"; }
-_dl_green()  { print -P "%F{green}%B$*%b%f"; }
-_dl_yellow() { print -P "%F{yellow}$*%f"; }
-_dl_cyan()   { print -P "%F{cyan}$*%f"; }
-_dl_bold()   { print -P "%B$*%b"; }
-_dl_error()  { print -P "%F{red}%B❌  $*%b%f" >&2; }
-_dl_warn()   { print -P "%F{yellow}⚠️   $*%f" >&2; }
-_dl_info()   { print -P "%F{cyan}ℹ️   $*%f"; }
-_dl_ok()     { print -P "%F{green}%B✔   $*%b%f"; }
+_dl_red()    { print -Pn "%F{red}%B"; print -rn -- "$*"; print -P "%b%f"; }
+_dl_green()  { print -Pn "%F{green}%B"; print -rn -- "$*"; print -P "%b%f"; }
+_dl_yellow() { print -Pn "%F{yellow}"; print -rn -- "$*"; print -P "%f"; }
+_dl_cyan()   { print -Pn "%F{cyan}"; print -rn -- "$*"; print -P "%f"; }
+_dl_bold()   { print -Pn "%B"; print -rn -- "$*"; print -P "%b"; }
+_dl_error()  { print -Pn "%F{red}%B❌  " >&2; print -rn -- "$*" >&2; print -P "%b%f" >&2; }
+_dl_warn()   { print -Pn "%F{yellow}⚠️   " >&2; print -rn -- "$*" >&2; print -P "%f" >&2; }
+_dl_info()   { print -Pn "%F{cyan}ℹ️   "; print -rn -- "$*"; print -P "%f"; }
+_dl_ok()     { print -Pn "%F{green}%B✔   "; print -rn -- "$*"; print -P "%b%f"; }
 
 _dl_load_config() {
   local cfg="${XDG_CONFIG_HOME:-$HOME/.config}/download/config"
@@ -133,7 +133,8 @@ _dl_parse_args() {
         BATCH_FILE="$2"; shift ;;
       --clip)
         [[ -n $2 ]] || { _dl_error "Missing value after --clip"; return 1; }
-        CLIP_START="${2%-*}"; CLIP_END="${2#*-}"; shift ;;
+        [[ "$2" == *-* && "$2" != -* && "$2" != *- ]] || { _dl_error "Invalid --clip format '$2'. Expected START-END"; return 1; }
+        CLIP_START="${2%%-*}"; CLIP_END="${2#*-}"; shift ;;
       -h|--help)
         _dl_help; return 2 ;;
       -*)
@@ -299,9 +300,10 @@ download() {
     [[ -f $BATCH_FILE ]] || { _dl_error "Batch file not found: $BATCH_FILE"; return 1; }
     local _line
     while IFS= read -r _line || [[ -n $_line ]]; do
-      _line="${_line%%#*}"
-      _line="${_line## }"; _line="${_line%% }"
-      [[ -n $_line ]] && URLS+=("$_line")
+      _line="${_line#"${_line%%[![:space:]]*}"}"
+      _line="${_line%"${_line##*[![:space:]]}"}"
+      [[ -z $_line || $_line == \#* ]] && continue
+      URLS+=("$_line")
     done < "$BATCH_FILE"
     _dl_info "Loaded ${#URLS[@]} URL(s) from $BATCH_FILE"
   fi
@@ -317,7 +319,7 @@ download() {
   if (( LIST_FORMATS )); then
     for u in "${URLS[@]}"; do
       _dl_cyan "━━━  Formats for: $u"
-      yt-dlp -F "$u"
+      yt-dlp -F -- "$u"
     done
     return 0
   fi
@@ -362,12 +364,15 @@ download() {
 
     local LOG_FILE
     LOG_FILE="$(mktemp /tmp/yt-dlp-XXXXXX.log)"
-    trap 'rm -f "$LOG_FILE"' EXIT INT TERM
+    trap 'rm -f "$LOG_FILE"' EXIT
+    trap 'rm -f "$LOG_FILE"; return 130' INT TERM
 
-    if yt-dlp "${OPTS[@]}" "$u" 2> >(tee "$LOG_FILE" | grep -v 'HTTP Error 403' >&2); then
+    if yt-dlp "${OPTS[@]}" -- "$u" 2>"$LOG_FILE"; then
+      [[ -s $LOG_FILE ]] && { grep -v 'HTTP Error 403' "$LOG_FILE" >&2 || true; }
       (( DL_OK++ ))
       (( ! DRY_RUN )) && echo "$(date '+%Y-%m-%d %H:%M:%S')	OK	$u" >> "$DL_HISTORY_LOG" 2>/dev/null
     else
+      [[ -s $LOG_FILE ]] && { grep -v 'HTTP Error 403' "$LOG_FILE" >&2 || true; }
       (( DL_FAIL++ ))
       FAILED_URLS+=("$u")
       echo "$(date '+%Y-%m-%d %H:%M:%S')	FAIL	$u" >> "$DL_HISTORY_LOG" 2>/dev/null

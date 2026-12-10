@@ -87,15 +87,15 @@ Item {
     root.awaitingReply = false
     if (root.monitorsJson === "" || root.workspacesJson === "" || root.clientsJson === "") {
       root.loadFailed = true
-      return
-    }
-    var snapshot = Model.buildSnapshot(root.monitorsJson, root.workspacesJson, root.clientsJson, root.activeWindowJson)
-    if (snapshot) {
-      root.model = snapshot
-      root.rebuildTree()
-      root.loadFailed = false
     } else {
-      root.loadFailed = true
+      var snapshot = Model.buildSnapshot(root.monitorsJson, root.workspacesJson, root.clientsJson, root.activeWindowJson)
+      if (snapshot) {
+        root.model = snapshot
+        root.rebuildTree()
+        root.loadFailed = false
+      } else {
+        root.loadFailed = true
+      }
     }
     if (root.reloadPending) {
       root.reloadPending = false
@@ -172,9 +172,8 @@ Item {
 
   function setCursor(next) {
     if (!root.treeState) return
-    var state = root.treeState
-    state.cursor = next
-    root.treeState = state
+    root.treeState.cursor = next
+    root.treeStateChanged()
   }
 
   function move(delta) {
@@ -386,7 +385,14 @@ Item {
   Connections {
     target: Hyprland
     function onRawEvent(event) {
-      if (root.opened) refreshTimer.restart()
+      if (!root.opened || !event) return
+      var name = event.name || ""
+      if (name === "openwindow" || name === "closewindow" || name === "movewindow" ||
+          name === "activewindow" || name === "windowtitle" || name === "workspace" ||
+          name === "focusedmon" || name === "createworkspace" || name === "destroyworkspace" ||
+          name === "moveworkspace" || name === "monitoradded" || name === "monitorremoved") {
+        refreshTimer.restart()
+      }
     }
   }
 

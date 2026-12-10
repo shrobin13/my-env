@@ -25,7 +25,7 @@ import sys
 p = sys.argv[1]
 with open(p, "r", encoding="utf-8") as f:
     lines = f.readlines()
-new_lines = [l for l in lines if 'require("hypr.zoom")' not in l]
+new_lines = [l for l in lines if l.lstrip().startswith("--") or 'require("hypr.zoom")' not in l]
 with open(p, "w", encoding="utf-8") as f:
     f.writelines(new_lines)
 PY
@@ -43,7 +43,10 @@ for target in "$ZOOM_LUA" "$SO_DIR" "$SRC_DIR" \
   fi
 done
 
-rm -f "${XDG_RUNTIME_DIR:-/tmp}/hypr-zoom-"* 2>/dev/null || true
+RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+if [[ -d "$RUNTIME_DIR" ]]; then
+  rm -f "$RUNTIME_DIR/hypr-zoom-"* 2>/dev/null || true
+fi
 
 if command -v hyprctl >/dev/null 2>&1; then
   timeout 5 hyprctl reload >/dev/null 2>&1 || true

@@ -23,6 +23,7 @@ target_compile_options(hypr-zoom-pan PRIVATE
     -Wextra
     -Wno-unused-parameter
     -fno-gnu-unique
+    -fvisibility=hidden
 )
 
 set_target_properties(hypr-zoom-pan PROPERTIES
@@ -31,11 +32,22 @@ set_target_properties(hypr-zoom-pan PROPERTIES
 )
 
 # Extract running/installed Hyprland commit & ABI metadata at build time
-execute_process(
-    COMMAND bash -c "grep -E '^#define GIT_COMMIT_HASH' /usr/include/hyprland/src/version.h | awk -F'\"' '{print \$2}'"
-    OUTPUT_VARIABLE HYPR_HEADER_COMMIT
-    OUTPUT_STRIP_TRAILING_WHITESPACE
-)
+set(HYPR_HEADER_COMMIT "")
+foreach(_inc IN LISTS HYPRLAND_INCLUDE_DIRS)
+    if(EXISTS "${_inc}/hyprland/src/version.h")
+        file(READ "${_inc}/hyprland/src/version.h" _ver_hdr)
+        if(_ver_hdr MATCHES "#define[ \t]+GIT_COMMIT_HASH[ \t]+\"([^\"]+)\"")
+            set(HYPR_HEADER_COMMIT "${CMAKE_MATCH_1}")
+            break()
+        endif()
+    endif()
+endforeach()
+if(NOT HYPR_HEADER_COMMIT AND EXISTS "/usr/include/hyprland/src/version.h")
+    file(READ "/usr/include/hyprland/src/version.h" _ver_hdr)
+    if(_ver_hdr MATCHES "#define[ \t]+GIT_COMMIT_HASH[ \t]+\"([^\"]+)\"")
+        set(HYPR_HEADER_COMMIT "${CMAKE_MATCH_1}")
+    endif()
+endif()
 
 file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/commit_hash.txt" "${HYPR_HEADER_COMMIT}\n")
 

@@ -5,7 +5,14 @@ set -euo pipefail
 SRC_DIR="$HOME/.local/src/hypr-zoom-pan"
 BUILD_DIR="$SRC_DIR/build"
 SO_PATH="$HOME/.local/lib/hypr-zoom-pan/hypr-zoom-pan.so"
-RUNTIME_DIR="${XDG_RUNTIME_DIR:-/tmp}"
+if [[ -n "${XDG_RUNTIME_DIR:-}" && -d "$XDG_RUNTIME_DIR" ]]; then
+  RUNTIME_DIR="$XDG_RUNTIME_DIR"
+elif [[ -d "/run/user/$(id -u)" ]]; then
+  RUNTIME_DIR="/run/user/$(id -u)"
+else
+  echo "Error: XDG_RUNTIME_DIR is not set and /run/user/$(id -u) does not exist" >&2
+  exit 1
+fi
 SENTINEL_PATH="${HYPR_ZOOM_SENTINEL:-$RUNTIME_DIR/hypr-zoom-pan.sentinel}"
 LOADER_BIN="$HOME/.local/bin/hypr-zoom-load"
 
@@ -19,7 +26,7 @@ cmake -S "$SRC_DIR" -B "$BUILD_DIR"
 cmake --build "$BUILD_DIR" -j"$(nproc)"
 cmake --install "$BUILD_DIR"
 
-installed_commit="$(cat "$HOME/.local/lib/hypr-zoom-pan/commit_hash.txt" 2>/dev/null || echo "")"
+installed_commit="$(tr -d '[:space:]' < "$HOME/.local/lib/hypr-zoom-pan/commit_hash.txt" 2>/dev/null || echo "")"
 running_commit="$(timeout 5 hyprctl version -j 2>/dev/null | jq -r '.commit // empty' 2>/dev/null || echo "")"
 
 echo "Built commit:   ${installed_commit:-unknown}"

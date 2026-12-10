@@ -6,9 +6,21 @@ STEP_FACTOR="${ZOOM_STEP:-1.2}"
 MAX_ZOOM="${ZOOM_MAX:-4.0}"
 SNAP_THRESHOLD="${ZOOM_SNAP:-0.02}"
 SO_PATH="$HOME/.local/lib/hypr-zoom-pan/hypr-zoom-pan.so"
-RUNTIME_DIR="${XDG_RUNTIME_DIR:-/tmp}"
+if [[ -n "${XDG_RUNTIME_DIR:-}" && -d "$XDG_RUNTIME_DIR" ]]; then
+  RUNTIME_DIR="$XDG_RUNTIME_DIR"
+elif [[ -d "/run/user/$(id -u)" ]]; then
+  RUNTIME_DIR="/run/user/$(id -u)"
+else
+  echo "Error: XDG_RUNTIME_DIR is not set and /run/user/$(id -u) does not exist" >&2
+  exit 1
+fi
 LOCK_FILE="$RUNTIME_DIR/hypr-zoom-${HYPRLAND_INSTANCE_SIGNATURE:-0}.lock"
 SENTINEL_PATH="${HYPR_ZOOM_SENTINEL:-$RUNTIME_DIR/hypr-zoom-pan.sentinel}"
+
+acquire_lock() {
+  exec 9>"$LOCK_FILE"
+  flock -w 1 9 || exit 0
+}
 
 plugin_loaded() {
   local out
@@ -18,11 +30,9 @@ plugin_loaded() {
 
 cmd="${1:-status}"
 
-exec 9>"$LOCK_FILE"
-flock -w 1 9 || exit 0
-
 case "$cmd" in
   in|out|reset)
+    acquire_lock
     if plugin_loaded; then
       timeout 5 hyprctl zoom_pan "$cmd" >/dev/null
       exit 0
@@ -30,10 +40,11 @@ case "$cmd" in
     ;;
   set)
     val="${2:-}"
-    if [[ -z "$val" ]]; then
+    if [[ -z "$val" || ! "$val" =~ ^[0-9]+(\.[0-9]+)?$ ]]; then
       echo "usage: hypr-zoom set <factor>" >&2
       exit 1
     fi
+    acquire_lock
     if plugin_loaded; then
       timeout 5 hyprctl zoom_pan "set $val" >/dev/null
       exit 0
@@ -50,11 +61,13 @@ case "$cmd" in
     fi
     ;;
   enable)
+    acquire_lock
     rm -f "$SENTINEL_PATH"
     echo "Cleared zoom plugin sentinel ($SENTINEL_PATH)."
     exit 0
     ;;
   kill)
+    acquire_lock
     timeout 5 hyprctl plugin unload "$SO_PATH" >/dev/null 2>&1 || true
     timeout 5 hyprctl eval 'hl.config({ cursor = { zoom_factor = 1 } })' >/dev/null 2>&1 || true
     exit 0
@@ -66,7 +79,8 @@ case "$cmd" in
 esac
 
 # Fallback path when plugin is not loaded (Option B)
-current_zoom=$(timeout 5 hyprctl getoption cursor:zoom_factor -j 2>/dev/null | jq -r '.float // 1' 2>/dev/null || echo "1")
+current_zoom=$(timeout 5 hyprctl getoption cursor:zoom_factor -j 2>/dev/null | jq -r '.float // 1' 2>/dev/null || true)
+[[ "$current_zoom" =~ ^[0-9]+(\.[0-9]+)?$ ]] || current_zoom="1"
 
 compute_next() {
   local cur="$1"

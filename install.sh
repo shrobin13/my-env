@@ -145,8 +145,14 @@ if command -v omarchy >/dev/null 2>&1; then
   info "Enabling Omarchy shell plugin user.custom-bar..."
   if ! omarchy plugin enable user.custom-bar >/dev/null 2>&1; then
     if [[ -f "$HOME/.config/omarchy/shell.json" ]] && command -v jq >/dev/null 2>&1; then
-      tmp_cfg=$(mktemp)
-      jq '.bar.id = "user.custom-bar"' "$HOME/.config/omarchy/shell.json" > "$tmp_cfg" && mv "$tmp_cfg" "$HOME/.config/omarchy/shell.json"
+      target_cfg=$(readlink -f "$HOME/.config/omarchy/shell.json")
+      tmp_cfg=$(mktemp "$(dirname "$target_cfg")/.shell.json.XXXXXX")
+      chmod --reference="$target_cfg" "$tmp_cfg" 2>/dev/null || true
+      if jq '.bar.id = "user.custom-bar"' "$target_cfg" > "$tmp_cfg"; then
+        mv "$tmp_cfg" "$target_cfg"
+      else
+        rm -f "$tmp_cfg"
+      fi
     fi
   fi
   info "Enabling Omarchy shell plugin user.calendar-panel..."

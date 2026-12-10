@@ -46,7 +46,7 @@ _download_zsh_comp() {
     '--help[Show help]'
     '*:URLs:_urls'
   )
-  _arguments -s -S $opts
+  _arguments -S $opts
 }
 
 _download_zsh_comp "$@"

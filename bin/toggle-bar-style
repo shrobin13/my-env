@@ -11,16 +11,27 @@ fi
 
 current_bar=$(jq -r '.bar.id // "omarchy.bar"' "$CONFIG_FILE")
 
+TARGET_FILE="$(readlink -f "$CONFIG_FILE")"
+tmp=""
+trap 'rm -f "${tmp:-}"' EXIT
+
+update_config() {
+  local jq_filter="$1"
+  tmp=$(mktemp "$(dirname "$TARGET_FILE")/.shell.json.XXXXXX")
+  chmod --reference="$TARGET_FILE" "$tmp" 2>/dev/null || true
+  jq "$jq_filter" "$TARGET_FILE" > "$tmp"
+  mv "$tmp" "$TARGET_FILE"
+  tmp=""
+}
+
 if [[ "$current_bar" == "user.custom-bar" ]]; then
   # Switch to stock bar
-  tmp=$(mktemp)
-  jq 'del(.bar.id)' "$CONFIG_FILE" > "$tmp" && mv "$tmp" "$CONFIG_FILE"
+  update_config 'del(.bar.id)'
   label="Active: Stock Omarchy Bar"
   echo "Switched to stock Omarchy bar"
 else
   # Switch to new custom bar
-  tmp=$(mktemp)
-  jq '.bar.id = "user.custom-bar"' "$CONFIG_FILE" > "$tmp" && mv "$tmp" "$CONFIG_FILE"
+  update_config '.bar.id = "user.custom-bar"'
   label="Active: Custom Floating Bar"
   echo "Switched to custom Floating Bar"
 fi

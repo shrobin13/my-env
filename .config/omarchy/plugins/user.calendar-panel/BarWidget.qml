@@ -46,10 +46,10 @@ BarWidget {
     }
   }
 
-  // Clock
+  // Clock (minute-resolution display; 10s poll avoids 1Hz wakeups)
   property date currentDate: new Date()
   Timer {
-    interval: 1000
+    interval: 10000
     repeat: true
     running: true
     onTriggered: root.currentDate = new Date()
@@ -118,6 +118,7 @@ BarWidget {
       root.dndActive = nextDnd
       return
     }
+    if (dndProcess.running) return
     var manageScript = root.home + "/.config/omarchy/plugins/user.notification-center/manage.py"
     dndProcess.command = ["python3", manageScript, "toggle-dnd"]
     dndProcess.running = true

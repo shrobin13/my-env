@@ -1,13 +1,28 @@
 #!/usr/bin/env python3
 """Helper CLI for user.calendar-panel: local ICS events and local tasks."""
 
+import fcntl
 import json
 import os
 import re
 import sys
 import tempfile
 import uuid
+from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
+
+
+@contextmanager
+def _file_lock(path: str):
+    parent = os.path.dirname(os.path.abspath(path))
+    os.makedirs(parent, exist_ok=True)
+    lock_path = path + ".lock"
+    with open(lock_path, "w", encoding="utf-8") as lf:
+        fcntl.flock(lf.fileno(), fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            fcntl.flock(lf.fileno(), fcntl.LOCK_UN)
 
 
 def default_local_ics_path() -> str:
@@ -108,9 +123,6 @@ def cmd_add_event(date_key: str, title: str, start_time: str = "", end_time: str
     uid = f"{uuid.uuid4()}@omarchy.calendar"
     dtstamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
 
-    vevent = (
-        "BEGIN:VCALENDAR\r\n"
-    )
     event_block = (
         "BEGIN:VEVENT\r\n"
         f"UID:{uid}\r\n"
@@ -121,14 +133,15 @@ def cmd_add_event(date_key: str, title: str, start_time: str = "", end_time: str
         "END:VEVENT\r\n"
     )
 
-    existing = ensure_ics_skeleton(target_path)
-    idx = existing.rfind("END:VCALENDAR")
-    if idx == -1:
-        updated = existing.rstrip() + "\r\n" + event_block + "END:VCALENDAR\r\n"
-    else:
-        updated = existing[:idx] + event_block + existing[idx:]
+    with _file_lock(target_path):
+        existing = ensure_ics_skeleton(target_path)
+        idx = existing.rfind("END:VCALENDAR")
+        if idx == -1:
+            updated = existing.rstrip() + "\r\n" + event_block + "END:VCALENDAR\r\n"
+        else:
+            updated = existing[:idx] + event_block + existing[idx:]
 
-    atomic_write(target_path, updated)
+        atomic_write(target_path, updated)
     print(json.dumps({"ok": True, "uid": uid, "path": target_path}))
 
 
@@ -137,30 +150,31 @@ def cmd_delete_event(uid: str, ics_path: str = "") -> None:
     if not clean_uid:
         raise ValueError("UID is required")
     target_path = os.path.expanduser(ics_path.strip()) if ics_path.strip() else default_local_ics_path()
-    if not os.path.exists(target_path):
-        print(json.dumps({"ok": True, "deleted": False}))
-        return
+    with _file_lock(target_path):
+        if not os.path.exists(target_path):
+            print(json.dumps({"ok": True, "deleted": False}))
+            return
 
-    with open(target_path, "r", encoding="utf-8", errors="replace") as f:
-        content = f.read()
+        with open(target_path, "r", encoding="utf-8", errors="replace") as f:
+            content = f.read()
 
-    # Unfold lines to check UID safely, rebuild keeping line structure
-    pattern = re.compile(r"BEGIN:VEVENT\r?\n.*?END:VEVENT\r?\n?", re.DOTALL)
-    deleted = False
+        # Unfold lines to check UID safely, rebuild keeping line structure
+        pattern = re.compile(r"BEGIN:VEVENT\r?\n.*?END:VEVENT\r?\n?", re.DOTALL)
+        deleted = False
 
-    def replacer(match):
-        nonlocal deleted
-        block = match.group(0)
-        unfolded = re.sub(r"\r?\n[ \t]", "", block)
-        for line in unfolded.splitlines():
-            if line.startswith("UID:") and line[4:].strip() == clean_uid:
-                deleted = True
-                return ""
-        return block
+        def replacer(match):
+            nonlocal deleted
+            block = match.group(0)
+            unfolded = re.sub(r"\r?\n[ \t]", "", block)
+            for line in unfolded.splitlines():
+                if line.startswith("UID:") and line[4:].strip() == clean_uid:
+                    deleted = True
+                    return ""
+            return block
 
-    updated = pattern.sub(replacer, content)
-    if deleted:
-        atomic_write(target_path, updated)
+        updated = pattern.sub(replacer, content)
+        if deleted:
+            atomic_write(target_path, updated)
     print(json.dumps({"ok": True, "deleted": deleted}))
 
 
@@ -171,8 +185,12 @@ def _resolve_tasks_path(tasks_path: str = "") -> str:
 def _load_tasks(path: str) -> list:
     if not os.path.exists(path):
         return []
-    with open(path, "r", encoding="utf-8", errors="replace") as f:
-        data = json.load(f)
+    try:
+        with open(path, "r", encoding="utf-8", errors="replace") as f:
+            data = json.load(f)
+    except json.JSONDecodeError as exc:
+        print(f"warning: failed to parse {path}: {exc}", file=sys.stderr)
+        return []
     if isinstance(data, dict) and isinstance(data.get("tasks"), list):
         return data["tasks"]
     if isinstance(data, list):
@@ -206,7 +224,6 @@ def cmd_add_task(date_key: str, title: str, time_str: str = "", priority: str = 
         clean_prio = "normal"
 
     target_path = _resolve_tasks_path(tasks_path)
-    tasks = _load_tasks(target_path)
     task = {
         "id": uuid.uuid4().hex[:12],
         "title": clean_title[:200],
@@ -216,8 +233,10 @@ def cmd_add_task(date_key: str, title: str, time_str: str = "", priority: str = 
         "done": False,
         "createdAt": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
     }
-    tasks.append(task)
-    _save_tasks(target_path, tasks)
+    with _file_lock(target_path):
+        tasks = _load_tasks(target_path)
+        tasks.append(task)
+        _save_tasks(target_path, tasks)
     print(json.dumps({"ok": True, "task": task, "path": target_path}))
 
 
@@ -226,15 +245,16 @@ def cmd_toggle_task(task_id: str, tasks_path: str = "") -> None:
     if not clean_id:
         raise ValueError("Task ID is required")
     target_path = _resolve_tasks_path(tasks_path)
-    tasks = _load_tasks(target_path)
-    toggled = None
-    for t in tasks:
-        if str(t.get("id", "")) == clean_id:
-            t["done"] = not bool(t.get("done", False))
-            toggled = t
-            break
-    if toggled is not None:
-        _save_tasks(target_path, tasks)
+    with _file_lock(target_path):
+        tasks = _load_tasks(target_path)
+        toggled = None
+        for t in tasks:
+            if str(t.get("id", "")) == clean_id:
+                t["done"] = not bool(t.get("done", False))
+                toggled = t
+                break
+        if toggled is not None:
+            _save_tasks(target_path, tasks)
     print(json.dumps({"ok": True, "found": toggled is not None, "done": toggled["done"] if toggled else False}))
 
 
@@ -248,15 +268,16 @@ def cmd_set_task_date(task_id: str, date_key: str, tasks_path: str = "") -> None
     if clean_date:
         datetime.strptime(clean_date, "%Y-%m-%d")
     target_path = _resolve_tasks_path(tasks_path)
-    tasks = _load_tasks(target_path)
-    updated = False
-    for t in tasks:
-        if str(t.get("id", "")) == clean_id:
-            t["dueDate"] = clean_date
-            updated = True
-            break
-    if updated:
-        _save_tasks(target_path, tasks)
+    with _file_lock(target_path):
+        tasks = _load_tasks(target_path)
+        updated = False
+        for t in tasks:
+            if str(t.get("id", "")) == clean_id:
+                t["dueDate"] = clean_date
+                updated = True
+                break
+        if updated:
+            _save_tasks(target_path, tasks)
     print(json.dumps({"ok": True, "updated": updated}))
 
 
@@ -265,21 +286,23 @@ def cmd_delete_task(task_id: str, tasks_path: str = "") -> None:
     if not clean_id:
         raise ValueError("Task ID is required")
     target_path = _resolve_tasks_path(tasks_path)
-    tasks = _load_tasks(target_path)
-    remaining = [t for t in tasks if str(t.get("id", "")) != clean_id]
-    deleted = len(remaining) != len(tasks)
-    if deleted:
-        _save_tasks(target_path, remaining)
+    with _file_lock(target_path):
+        tasks = _load_tasks(target_path)
+        remaining = [t for t in tasks if str(t.get("id", "")) != clean_id]
+        deleted = len(remaining) != len(tasks)
+        if deleted:
+            _save_tasks(target_path, remaining)
     print(json.dumps({"ok": True, "deleted": deleted}))
 
 
 def cmd_clear_done_tasks(tasks_path: str = "") -> None:
     target_path = _resolve_tasks_path(tasks_path)
-    tasks = _load_tasks(target_path)
-    remaining = [t for t in tasks if not bool(t.get("done", False))]
-    removed = len(tasks) - len(remaining)
-    if removed > 0:
-        _save_tasks(target_path, remaining)
+    with _file_lock(target_path):
+        tasks = _load_tasks(target_path)
+        remaining = [t for t in tasks if not bool(t.get("done", False))]
+        removed = len(tasks) - len(remaining)
+        if removed > 0:
+            _save_tasks(target_path, remaining)
     print(json.dumps({"ok": True, "removed": removed}))
 
 

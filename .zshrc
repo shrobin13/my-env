@@ -71,6 +71,12 @@ autoload -Uz _zinit
 # Custom completions directory (MUST be added to fpath before compinit)
 fpath=("$HOME/.zfunc" $fpath)
 
+# ── Theme ────────────────────────────────────────────────────────────────────
+zinit ice depth=1; zinit light romkatv/powerlevel10k
+
+# ── Completions & fuzzy tab ──────────────────────────────────────────────────
+zinit light zsh-users/zsh-completions
+
 # ── Completion System ────────────────────────────────────────────────────────
 autoload -Uz compinit
 if [[ -n "${ZDOTDIR:-$HOME}/.zcompdump"(#qN.mh+24) ]]; then
@@ -78,6 +84,7 @@ if [[ -n "${ZDOTDIR:-$HOME}/.zcompdump"(#qN.mh+24) ]]; then
 else
   compinit -C -d "${ZDOTDIR:-$HOME}/.zcompdump"
 fi
+zinit cdreplay -q
 
 zstyle ':completion:*' menu select
 zstyle ':completion:*' matcher-list 'm:{a-z}={A-Z}'
@@ -87,12 +94,7 @@ zstyle ':fzf-tab:complete:cd:*' fzf-preview 'eza -1 --color=always "$realpath" 2
 zstyle ':fzf-tab:complete:*' fzf-preview \
   'file "$realpath" 2>/dev/null | grep -q text && bat --color=always --line-range :50 "$realpath" 2>/dev/null || echo "$realpath"'
 
-# ── Theme ────────────────────────────────────────────────────────────────────
-zinit ice depth=1; zinit light romkatv/powerlevel10k
-
-# ── Completions & fuzzy tab ──────────────────────────────────────────────────
 zinit light Aloxaf/fzf-tab
-zinit ice wait lucid; zinit light zsh-users/zsh-completions
 
 # ── Suggestions & Highlighting (highlighting MUST load after widgets) ────────
 zinit light zsh-users/zsh-autosuggestions
@@ -118,7 +120,7 @@ unsetopt beep
 HISTSIZE=50000
 SAVEHIST=100000
 HISTFILE="${XDG_STATE_HOME:-$HOME/.local/state}/zsh/history"
-mkdir -p "$(dirname "$HISTFILE")"
+[[ -d ${HISTFILE:h} ]] || mkdir -p "${HISTFILE:h}"
 
 # ════════════════════════════════════════════════════════════════════════════
 # SECTION 5 — KEY BINDINGS & FZF
@@ -166,12 +168,27 @@ bindkey '\e\e' sudo-command-line
 # SECTION 6 — TOOLS (zoxide, vivid / dircolors, mise, fzf)
 # ════════════════════════════════════════════════════════════════════════════
 
-# zoxide — smarter cd
-command -v zoxide >/dev/null 2>&1 && eval "$(zoxide init zsh)"
+_zsh_cache="${XDG_CACHE_HOME:-$HOME/.cache}/zsh"
+[[ -d $_zsh_cache ]] || mkdir -p "$_zsh_cache"
 
-# LS_COLORS — vivid with fallback to dircolors
-if command -v vivid >/dev/null 2>&1; then
-  export LS_COLORS="$(vivid generate one-dark)"
+# zoxide — smarter cd (cached)
+if (( $+commands[zoxide] )); then
+  _zoxide_cache="$_zsh_cache/zoxide-init.zsh"
+  if [[ ! -f $_zoxide_cache || $commands[zoxide] -nt $_zoxide_cache ]]; then
+    zoxide init zsh >| "$_zoxide_cache"
+  fi
+  source "$_zoxide_cache"
+  unset _zoxide_cache
+fi
+
+# LS_COLORS — vivid (cached) with fallback to dircolors
+if (( $+commands[vivid] )); then
+  _vivid_cache="$_zsh_cache/vivid-one-dark.zsh"
+  if [[ ! -f $_vivid_cache || $commands[vivid] -nt $_vivid_cache ]]; then
+    print -r -- "export LS_COLORS=${(qq)$(vivid generate one-dark)}" >| "$_vivid_cache"
+  fi
+  source "$_vivid_cache"
+  unset _vivid_cache
 elif [[ -f /etc/DIR_COLORS ]]; then
   eval "$(dircolors -b /etc/DIR_COLORS 2>/dev/null)"
 else
@@ -194,10 +211,16 @@ export FZF_DEFAULT_OPTS='
   --color=marker:#f5e0dc,fg+:#cdd6f4,prompt:#cba6f7,hl+:#f38ba8
 '
 
-# mise — runtime manager
-if command -v mise >/dev/null 2>&1; then
-  eval "$(mise activate zsh)"
+# mise — runtime manager (cached)
+if (( $+commands[mise] )); then
+  _mise_cache="$_zsh_cache/mise-init.zsh"
+  if [[ ! -f $_mise_cache || $commands[mise] -nt $_mise_cache ]]; then
+    mise activate zsh >| "$_mise_cache"
+  fi
+  source "$_mise_cache"
+  unset _mise_cache
 fi
+unset _zsh_cache
 
 # ════════════════════════════════════════════════════════════════════════════
 # SECTION 7 — QUATTRO FUNCTIONS & WORKTREES
@@ -205,7 +228,7 @@ fi
 
 if [[ -d "$OMARCHY_PATH/default/bash/fns" ]]; then
   for _omarchy_fn in "$OMARCHY_PATH/default/bash/fns/"*; do
-    [[ "$(basename "$_omarchy_fn")" == "worktrees" ]] && continue
+    [[ "${_omarchy_fn:t}" == "worktrees" ]] && continue
     source "$_omarchy_fn"
   done
   unset _omarchy_fn
@@ -218,22 +241,22 @@ if [[ -d "$OMARCHY_PATH/default/bash/fns" ]]; then
         return 1
       fi
       local branch="$1"
-      local base="$(basename "$PWD")"
+      local base="${PWD:t}"
       local wt_path="../${base}--${branch}"
-      git worktree add -b "$branch" "$wt_path"
-      command -v mise >/dev/null 2>&1 && mise trust "$wt_path"
-      cd "$wt_path"
+      git worktree add -b "$branch" "$wt_path" || return 1
+      (( $+commands[mise] )) && mise trust "$wt_path"
+      cd "$wt_path" || return 1
     }
 
     gwd() {
-      if command -v gum >/dev/null 2>&1 && gum confirm "Remove worktree and branch?"; then
-        local cwd base branch root worktree
+      if (( $+commands[gum] )) && gum confirm "Remove worktree and branch?"; then
+        local cwd branch root worktree
         cwd="$(pwd)"
-        worktree="$(basename "$cwd")"
+        worktree="${cwd:t}"
         root="${worktree%%--*}"
         branch="${worktree#*--}"
         if [[ "$root" != "$worktree" ]]; then
-          cd "../$root"
+          cd "../$root" || return 1
           git worktree remove "$cwd" --force || return 1
           git branch -D "$branch"
         fi
@@ -278,10 +301,11 @@ alias cls='clear'
 # Rerun last command with sudo
 please() {
   local last_cmd
-  last_cmd=$(fc -ln -1 | sed 's/^[[:space:]]*//')
+  last_cmd=$(fc -ln -1)
+  last_cmd="${last_cmd#"${last_cmd%%[![:space:]]*}"}"
   if [[ -n "$last_cmd" ]]; then
-    echo "Running: sudo $last_cmd"
-    eval "sudo $last_cmd"
+    print -r -- "Running: sudo zsh -c ${(q)last_cmd}"
+    sudo zsh -c "$last_cmd"
   fi
 }
 
@@ -422,8 +446,8 @@ alias sshd-restart='sudo systemctl restart sshd && echo "🔄 sshd restarted"'
 alias sshd-status='systemctl status sshd --no-pager -l'
 
 # ── PAM faillock ──────────────────────────────────────────────────────────────
-alias faillock-status='faillock --user $USER'
-alias faillock-reset='sudo faillock --user $USER --reset && echo "🔓 Faillock reset for $USER"'
+alias faillock-status='faillock --user "$USER"'
+alias faillock-reset='sudo faillock --user "$USER" --reset && echo "🔓 Faillock reset for $USER"'
 
 # ════════════════════════════════════════════════════════════════════════════
 # SECTION 10 — LOCAL EXTRAS & POWERLEVEL10K

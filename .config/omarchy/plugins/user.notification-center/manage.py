@@ -14,7 +14,11 @@ import tempfile
 import re
 import time
 
-STATE_DIR = os.path.expanduser("~/.local/state/omarchy/notifications")
+STATE_DIR = os.path.join(
+    os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state"),
+    "omarchy",
+    "notifications",
+)
 HISTORY_FILE = os.path.join(STATE_DIR, "history.json")
 LIVE_FILE = os.path.join(STATE_DIR, "live.json")
 USER_STATE_FILE = os.path.join(STATE_DIR, "user-state.json")
@@ -410,9 +414,9 @@ def run_action(key, action_id=""):
             exec_actions_raw = item.get("execActions", "")
             if exec_actions_raw:
                 ea = json.loads(exec_actions_raw) if isinstance(exec_actions_raw, str) else exec_actions_raw
-                if isinstance(ea, list) and 0 <= idx < len(ea):
+                if isinstance(ea, list) and 0 <= idx < len(ea) and isinstance(ea[idx], dict):
                     argv = ea[idx].get("argv")
-                    if isinstance(argv, list):
+                    if isinstance(argv, list) and all(isinstance(x, str) for x in argv) and len(argv) > 0:
                         subprocess.Popen(argv)
                         print("exec-action-launched")
                         return
@@ -502,7 +506,11 @@ def main():
         args = sys.argv[2:]
         if args[:1] == ["--"]:
             args = args[1:]
-        sec = int(args[0]) if args else 0
+        try:
+            sec = int(args[0]) if args else 0
+        except ValueError:
+            print(f"error: invalid focus duration: {args[0]}", file=sys.stderr)
+            sys.exit(1)
         set_focus(sec)
     elif cmd == "save-state":
         json_data = sys.argv[2] if len(sys.argv) > 2 else "{}"
