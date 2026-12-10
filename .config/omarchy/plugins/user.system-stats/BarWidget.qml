@@ -1027,22 +1027,21 @@ BarWidget {
     }
   }
 
-  PopupCard {
+  KeyboardPanel {
     id: popup
     anchorItem: root
+    focusTarget: rootItem
     bar: root.bar
     owner: root
     open: root.popupOpen
     centerOnBar: root.popupPos === "center"
     padding: 0
-    borderColor: root.cLine
     contentWidth: popup.fittedContentWidth(Style.space(460))
     contentHeight: popup.fittedContentHeight(rootItem.implicitHeight)
 
     onOpenChanged: {
       if (open) {
         root.pollProcs(true)
-        Qt.callLater(function() { rootItem.forceActiveFocus() })
       } else {
         root.armedPid = ""
       }
