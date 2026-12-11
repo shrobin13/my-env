@@ -207,6 +207,30 @@ function getCardActions(item) {
   }
 }
 
+function extractImagePreview(raw) {
+  if (!raw || typeof raw !== "object") return ""
+
+  var rawImage = String(raw.image || (raw.hints && (raw.hints["image-path"] || raw.hints["image_path"])) || "").trim()
+  if (rawImage) {
+    if (/^image:\/\/qsimage\/[0-9]+\/[0-9]+$/.test(rawImage)) return rawImage
+    if (/^file:\/\/\//i.test(rawImage)) return rawImage
+    if (rawImage.charAt(0) === "/") return "file://" + rawImage
+  }
+
+  // Fallback for persisted history items where Store.js clears raw.image:
+  // look for a local screenshot/image file path in execActions, execArgv, or body.
+  var sources = [raw.execActions, raw.execArgv, raw.body, raw.rawBody]
+  for (var i = 0; i < sources.length; i++) {
+    var src = sources[i]
+    if (!src) continue
+    var text = typeof src === "string" ? src : JSON.stringify(src)
+    var m = text.match(/\/[^\s"'<>|\\]+\.(?:png|jpe?g|webp|gif|avif)(?=$|[\s"'<>|,)\\])/i)
+    if (m && m[0]) return "file://" + m[0]
+  }
+
+  return ""
+}
+
 function normalizeItem(raw, isLive) {
   if (!raw || typeof raw !== "object") return null
   var key = String(raw.key || "").trim()
@@ -235,6 +259,7 @@ function normalizeItem(raw, isLive) {
 
   var eta = String(raw.eta || (raw.hints && raw.hints["eta"]) || "")
   var hasReply = raw.hasReply === true || (raw.hints && raw.hints["inline-reply"] === true)
+  var image = extractImagePreview(raw)
 
   return {
     key: key,
@@ -242,6 +267,7 @@ function normalizeItem(raw, isLive) {
     body: body,
     app: app,
     appIcon: appIcon,
+    image: image,
     glyph: glyph,
     senderPid: senderPid,
     urgency: urgency,

@@ -45,6 +45,13 @@ Item {
     return raw.charAt(0) === "/" ? ("file://" + raw) : Quickshell.iconPath(raw, true)
   }
 
+  readonly property string resolvedPreviewImage: {
+    if (!notificationData || !notificationData.image) return ""
+    var img = String(notificationData.image)
+    if (!img || img === resolvedIcon) return ""
+    return img
+  }
+
   readonly property color urgencyStripeColor: {
     if (notificationData && notificationData.urgency === 2) return Commons.Color.urgent
     if (!cardRoot.isRead) return Commons.Color.accent
@@ -57,6 +64,8 @@ Item {
   // Reset animations when delegate is reused or notification data changes
   onNotificationDataChanged: {
     cardRect.x = 0
+    cardRoot.scale = 1.0
+    cardRoot.opacity = 1.0
     cardRoot.isDismissing = false
     snoozePopup.visible = false
     morePopup.visible = false
@@ -199,6 +208,7 @@ Item {
 
   width: parent ? parent.width : Style.space(380)
   implicitHeight: cardRect.implicitHeight
+  height: cardRect.implicitHeight
 
   // Swipe Action Background (Revealed under card when dragged)
   Rectangle {
@@ -244,6 +254,7 @@ Item {
     x: 0
     width: parent.width
     implicitHeight: contentCol.implicitHeight + Style.space(24)
+    height: implicitHeight
     radius: Math.max(10, Style.cornerRadius)
     opacity: 1.0 - Math.min(0.65, Math.abs(x) / (cardRoot.width * 0.9))
 
@@ -652,6 +663,42 @@ Item {
         maximumLineCount: 4
         elide: Text.ElideRight
         lineHeight: 1.2
+      }
+
+      // ==================== IMAGE / SCREENSHOT PREVIEW ====================
+      Rectangle {
+        id: previewContainer
+        width: parent.width
+        visible: cardRoot.resolvedPreviewImage !== "" && previewImg.status !== Image.Error
+        height: visible ? Style.space(136) : 0
+        radius: Style.space(8)
+        clip: true
+        color: Qt.rgba(foreground.r, foreground.g, foreground.b, 0.06)
+        border.color: cardRoot.cardBorder
+        border.width: 1
+
+        Image {
+          id: previewImg
+          anchors.fill: parent
+          source: cardRoot.resolvedPreviewImage
+          fillMode: Image.PreserveAspectCrop
+          asynchronous: true
+          cache: false
+          sourceSize: Qt.size(480, 270)
+        }
+
+        MouseArea {
+          anchors.fill: parent
+          cursorShape: cardRoot.resolvedPreviewImage.indexOf("file://") === 0 ? Qt.PointingHandCursor : Qt.ArrowCursor
+          onClicked: function(mouse) {
+            if (cardRoot.resolvedPreviewImage.indexOf("file://") === 0) {
+              mouse.accepted = true
+              Quickshell.execDetached(["xdg-open", cardRoot.resolvedPreviewImage.slice(7)])
+            } else {
+              mouse.accepted = false
+            }
+          }
+        }
       }
 
       // ==================== PROGRESS BAR ====================

@@ -88,13 +88,20 @@ Panel {
 
   readonly property string stateDir: (Quickshell.env("XDG_STATE_HOME") || (Quickshell.env("HOME") + "/.local/state")) + "/omarchy/notifications"
 
+  Timer {
+    id: notifDebounceTimer
+    interval: root.opened ? 30 : 120
+    repeat: false
+    onTriggered: root.updateNotifications()
+  }
+
   FileView {
     id: historyFile
     path: root.stateDir + "/history.json"
     watchChanges: true
     printErrors: false
     onFileChanged: reload()
-    onLoaded: root.updateNotifications()
+    onLoaded: notifDebounceTimer.restart()
   }
 
   FileView {
@@ -103,7 +110,7 @@ Panel {
     watchChanges: true
     printErrors: false
     onFileChanged: reload()
-    onLoaded: root.updateNotifications()
+    onLoaded: notifDebounceTimer.restart()
   }
 
   FileView {
@@ -150,7 +157,7 @@ Panel {
 
   // ---- Full-screen Blur & Dim Backdrop (when Notification Center is open) ----
   Variants {
-    model: Quickshell.screens
+    model: root.opened ? Quickshell.screens : []
 
     delegate: Component {
       PanelWindow {

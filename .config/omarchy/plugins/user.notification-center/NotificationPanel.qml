@@ -272,7 +272,19 @@ Item {
   }
 
   function runQuickManage(action) {
-    Quickshell.execDetached(["python3", panelRoot.manageScript, action])
+    if (action === "toggle-nightlight") {
+      Quickshell.execDetached(["omarchy", "toggle", "nightlight"])
+    } else if (action === "toggle-idle") {
+      Quickshell.execDetached(["omarchy", "toggle", "idle"])
+    } else if (action === "snip") {
+      panelRoot.closeRequested()
+      Quickshell.execDetached(["omarchy", "capture", "screenshot", "smart", "copy"])
+    } else if (action === "clipboard") {
+      panelRoot.closeRequested()
+      Quickshell.execDetached(["omarchy-shell", "shell", "summon", "omarchy.clipboard"])
+    } else {
+      Quickshell.execDetached(["python3", panelRoot.manageScript, action])
+    }
   }
 
   // ---------------------------------------------------------------------------
@@ -1925,15 +1937,13 @@ Item {
         onContentYChanged: readTimer.restart()
 
         add: Transition {
-          NumberAnimation { property: "opacity"; from: 0; to: 1; duration: Style.duration(140); easing.type: Easing.OutCubic }
-          NumberAnimation { property: "scale"; from: 0.95; to: 1.0; duration: Style.duration(140); easing.type: Easing.OutCubic }
+          NumberAnimation { property: "opacity"; from: 0; to: 1; duration: panelRoot.panelOpened ? Style.duration(140) : 0; easing.type: Easing.OutCubic }
         }
         remove: Transition {
-          NumberAnimation { property: "opacity"; to: 0; duration: Style.duration(140); easing.type: Easing.OutCubic }
-          NumberAnimation { property: "scale"; to: 0.95; duration: Style.duration(140); easing.type: Easing.OutCubic }
+          NumberAnimation { property: "opacity"; to: 0; duration: panelRoot.panelOpened ? Style.duration(140) : 0; easing.type: Easing.OutCubic }
         }
         displaced: Transition {
-          NumberAnimation { properties: "y"; duration: Style.duration(140); easing.type: Easing.OutCubic }
+          NumberAnimation { properties: "y"; duration: panelRoot.panelOpened ? Style.duration(140) : 0; easing.type: Easing.OutCubic }
         }
 
         section.property: "sectionName"

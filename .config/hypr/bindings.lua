@@ -81,3 +81,7 @@ hl.layer_rule({
   ignore_alpha = 0.5,
   no_anim = true,
 })
+
+-- >>> pribadi-notes (added by omarchy-pribadi-notes setup)
+o.bind("SUPER + ALT + N", "Sheikh-Robin", "omarchy-shell shell toggle io.github.charismapribadi.sticky-notes")
+-- <<< pribadi-notes
