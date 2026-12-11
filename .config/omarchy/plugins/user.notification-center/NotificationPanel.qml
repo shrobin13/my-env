@@ -1251,9 +1251,9 @@ Item {
         Text {
           anchors.centerIn: parent
           textFormat: Text.PlainText
-          text: "\uf560"
+          text: "\u{F012D}"
           font.family: Style.font.family
-          font.pixelSize: Style.space(12)
+          font.pixelSize: Style.space(13)
           color: markReadMouse.containsMouse ? Commons.Color.accent : panelRoot.dimColor
         }
 

@@ -90,7 +90,7 @@ Item {
   function openMore() {
     snoozePopup.visible = false
     var p = moreBtn.mapToItem(cardRect, 0, 0)
-    morePopup.x = 0
+    morePopup.x = moreBtn.width - morePopup.width
     morePopup.y = moreBtn.height + Style.space(4)
     if (p.y + moreBtn.height + Style.space(4) + morePopup.height > cardRect.height + Style.space(40)) {
       morePopup.y = -morePopup.height - Style.space(4)
@@ -637,32 +637,245 @@ Item {
         }
       }
 
-      // ==================== HEADLINE & BODY (SAFE PLAIN TEXT) ====================
-      Text {
+      // ==================== HEADLINE, BODY & INLINE ACTIONS ====================
+      RowLayout {
         width: parent.width
-        textFormat: Text.PlainText
-        text: cardRoot.notificationData ? (cardRoot.notificationData.summary || "") : ""
-        font.family: Style.font.family
-        font.pixelSize: Math.max(13, Style.font.body)
-        font.bold: true
-        color: cardRoot.foreground
-        wrapMode: Text.Wrap
-        maximumLineCount: 2
-        elide: Text.ElideRight
-      }
+        spacing: Style.space(10)
 
-      Text {
-        width: parent.width
-        visible: !!(cardRoot.notificationData && cardRoot.notificationData.body)
-        textFormat: Text.PlainText
-        text: cardRoot.notificationData ? (cardRoot.notificationData.body || "") : ""
-        font.family: Style.font.family
-        font.pixelSize: Math.max(12, Style.font.caption + 1)
-        color: cardRoot.dimColor
-        wrapMode: Text.Wrap
-        maximumLineCount: 4
-        elide: Text.ElideRight
-        lineHeight: 1.2
+        Column {
+          Layout.fillWidth: true
+          Layout.alignment: Qt.AlignVCenter
+          spacing: Style.space(4)
+
+          Text {
+            width: parent.width
+            textFormat: Text.PlainText
+            text: cardRoot.notificationData ? (cardRoot.notificationData.summary || "") : ""
+            font.family: Style.font.family
+            font.pixelSize: Math.max(13, Style.font.body)
+            font.bold: true
+            color: cardRoot.foreground
+            wrapMode: Text.Wrap
+            maximumLineCount: 2
+            elide: Text.ElideRight
+          }
+
+          Text {
+            width: parent.width
+            visible: !!(cardRoot.notificationData && cardRoot.notificationData.body)
+            textFormat: Text.PlainText
+            text: cardRoot.notificationData ? (cardRoot.notificationData.body || "") : ""
+            font.family: Style.font.family
+            font.pixelSize: Math.max(12, Style.font.caption + 1)
+            color: cardRoot.dimColor
+            wrapMode: Text.Wrap
+            maximumLineCount: 4
+            elide: Text.ElideRight
+            lineHeight: 1.2
+          }
+        }
+
+        // ==================== ACTIONS ROW ====================
+        Row {
+          id: actionsRow
+          Layout.alignment: Qt.AlignVCenter
+          visible: cardRoot.isSnoozed || !!(cardRoot.cardActions && cardRoot.cardActions.total > 0)
+          spacing: Style.space(6)
+
+          // Wake Now Button (Visible when snoozed)
+          Rectangle {
+            visible: cardRoot.isSnoozed
+            height: Style.space(26)
+            implicitWidth: wakeLabel.implicitWidth + Style.space(20)
+            radius: Style.space(6)
+            scale: wakeMouse.pressed ? 0.95 : (wakeMouse.containsMouse ? 1.02 : 1.0)
+            Behavior on scale { NumberAnimation { duration: Style.duration(70); easing.type: Easing.OutQuad } }
+
+            color: wakeMouse.pressed
+              ? Qt.darker(Commons.Color.accent, 1.25)
+              : (wakeMouse.containsMouse ? Commons.Color.accent : Qt.rgba(Commons.Color.accent.r, Commons.Color.accent.g, Commons.Color.accent.b, 0.18))
+            border.color: Commons.Color.accent
+            border.width: 1
+
+            Text {
+              id: wakeLabel
+              anchors.centerIn: parent
+              textFormat: Text.PlainText
+              text: "Wake now"
+              font.family: Style.font.family
+              font.pixelSize: Style.font.caption
+              font.bold: true
+              color: wakeMouse.containsMouse ? Commons.Color.background : Commons.Color.accent
+            }
+
+            MouseArea {
+              id: wakeMouse
+              anchors.fill: parent
+              hoverEnabled: true
+              cursorShape: Qt.PointingHandCursor
+              onClicked: cardRoot.wakeRequested(cardRoot.notificationData ? cardRoot.notificationData.key : "")
+            }
+          }
+
+          // Direct Action Buttons (up to 2)
+          Repeater {
+            model: (!cardRoot.isSnoozed && cardRoot.cardActions && cardRoot.cardActions.direct) || []
+
+            Rectangle {
+              id: actBtn
+              property bool copied: false
+
+              Timer {
+                id: copyResetTimer
+                interval: 1200
+                repeat: false
+                onTriggered: actBtn.copied = false
+              }
+
+              height: Style.space(26)
+              implicitWidth: actLabel.implicitWidth + Style.space(20)
+              radius: Style.space(6)
+              scale: actMouse.pressed ? 0.95 : (actMouse.containsMouse ? 1.02 : 1.0)
+              Behavior on scale { NumberAnimation { duration: Style.duration(70); easing.type: Easing.OutQuad } }
+
+              color: actMouse.pressed
+                ? Qt.darker(Commons.Color.accent, 1.25)
+                : (actMouse.containsMouse ? Commons.Color.accent : Qt.rgba(Commons.Color.accent.r, Commons.Color.accent.g, Commons.Color.accent.b, 0.15))
+              border.color: Qt.rgba(Commons.Color.accent.r, Commons.Color.accent.g, Commons.Color.accent.b, 0.35)
+              border.width: 1
+
+              Behavior on color {
+                ColorAnimation { duration: Style.duration(70); easing.type: Easing.OutQuad }
+              }
+
+              Text {
+                id: actLabel
+                anchors.centerIn: parent
+                textFormat: Text.PlainText
+                text: actBtn.copied ? "Copied" : modelData.label
+                font.family: Style.font.family
+                font.pixelSize: Style.font.caption
+                font.bold: true
+                color: actMouse.containsMouse ? Commons.Color.background : Commons.Color.accent
+              }
+
+              MouseArea {
+                id: actMouse
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: {
+                  if (modelData.kind === "code") {
+                    cardRoot.executeCodeCopy(String(modelData.value))
+                    actBtn.copied = true
+                    copyResetTimer.restart()
+                  } else if (modelData.kind === "url") {
+                    cardRoot.executeUrlOpen(String(modelData.value))
+                  } else if (modelData.kind === "app") {
+                    cardRoot.actionTriggered(cardRoot.notificationData ? cardRoot.notificationData.key : "", "default_open_app")
+                  } else {
+                    cardRoot.actionTriggered(cardRoot.notificationData ? cardRoot.notificationData.key : "", String(modelData.id))
+                  }
+                }
+              }
+            }
+          }
+
+          // More Actions Menu Button (if > 2 actions)
+          Rectangle {
+            id: moreBtn
+            z: 1000
+            visible: !cardRoot.isSnoozed && !!(cardRoot.cardActions && cardRoot.cardActions.more && cardRoot.cardActions.more.length > 0)
+            height: Style.space(26)
+            implicitWidth: moreLabel.implicitWidth + Style.space(16)
+            radius: Style.space(6)
+            scale: moreMouse.pressed ? 0.95 : (moreMouse.containsMouse ? 1.02 : 1.0)
+            Behavior on scale { NumberAnimation { duration: Style.duration(70); easing.type: Easing.OutQuad } }
+            color: moreMouse.pressed
+              ? Qt.rgba(foreground.r, foreground.g, foreground.b, 0.22)
+              : (moreMouse.containsMouse ? Qt.rgba(foreground.r, foreground.g, foreground.b, 0.14) : Qt.rgba(foreground.r, foreground.g, foreground.b, 0.08))
+            border.color: cardRoot.cardBorder
+            border.width: 1
+
+            Text {
+              id: moreLabel
+              anchors.centerIn: parent
+              textFormat: Text.PlainText
+              text: "More (" + (cardRoot.cardActions && cardRoot.cardActions.more ? cardRoot.cardActions.more.length : 0) + ")"
+              font.family: Style.font.family
+              font.pixelSize: Style.font.caption
+              font.bold: true
+              color: cardRoot.foreground
+            }
+
+            MouseArea {
+              id: moreMouse
+              anchors.fill: parent
+              hoverEnabled: true
+              cursorShape: Qt.PointingHandCursor
+              onClicked: cardRoot.openMore()
+            }
+
+            // More Actions Dropdown Menu
+            Rectangle {
+              id: morePopup
+              visible: false
+              z: 1000
+              width: Style.space(130)
+              height: moreCol.implicitHeight + Style.space(12)
+              radius: Math.max(8, Style.cornerRadius)
+              color: Commons.Color.popups.background
+              border.color: Commons.Color.popups.border
+              border.width: 1
+
+              Column {
+                id: moreCol
+                anchors.fill: parent
+                anchors.margins: Style.space(6)
+                spacing: Style.space(4)
+
+                Repeater {
+                  model: (cardRoot.cardActions && cardRoot.cardActions.more) || []
+                  Rectangle {
+                    width: parent.width
+                    height: Style.space(24)
+                    radius: Style.space(4)
+                    color: extraActMouse.containsMouse ? Qt.rgba(Commons.Color.accent.r, Commons.Color.accent.g, Commons.Color.accent.b, 0.2) : "transparent"
+
+                    Text {
+                      anchors.centerIn: parent
+                      textFormat: Text.PlainText
+                      text: modelData.label
+                      font.family: Style.font.family
+                      font.pixelSize: Style.font.caption
+                      font.bold: true
+                      color: extraActMouse.containsMouse ? Commons.Color.accent : cardRoot.foreground
+                    }
+
+                    MouseArea {
+                      id: extraActMouse
+                      anchors.fill: parent
+                      hoverEnabled: true
+                      cursorShape: Qt.PointingHandCursor
+                      onClicked: {
+                        morePopup.visible = false
+                        if (modelData.kind === "code") {
+                          cardRoot.executeCodeCopy(String(modelData.value))
+                        } else if (modelData.kind === "url") {
+                          cardRoot.executeUrlOpen(String(modelData.value))
+                        } else if (modelData.kind === "app") {
+                          cardRoot.actionTriggered(cardRoot.notificationData ? cardRoot.notificationData.key : "", "default_open_app")
+                        } else {
+                          cardRoot.actionTriggered(cardRoot.notificationData ? cardRoot.notificationData.key : "", String(modelData.id))
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
       }
 
       // ==================== IMAGE / SCREENSHOT PREVIEW ====================
@@ -745,209 +958,6 @@ Item {
             color: cardRoot.dimColor
           }
         }
-      }
-
-      // ==================== ACTIONS ROW ====================
-      RowLayout {
-        width: parent.width
-        visible: cardRoot.isSnoozed || !!(cardRoot.cardActions && cardRoot.cardActions.total > 0)
-        spacing: Style.space(8)
-
-        // Wake Now Button (Visible when snoozed)
-        Rectangle {
-          visible: cardRoot.isSnoozed
-          height: Style.space(26)
-          implicitWidth: wakeLabel.implicitWidth + Style.space(20)
-          radius: Style.space(6)
-          scale: wakeMouse.pressed ? 0.95 : (wakeMouse.containsMouse ? 1.02 : 1.0)
-          Behavior on scale { NumberAnimation { duration: Style.duration(70); easing.type: Easing.OutQuad } }
-
-          color: wakeMouse.pressed
-            ? Qt.darker(Commons.Color.accent, 1.25)
-            : (wakeMouse.containsMouse ? Commons.Color.accent : Qt.rgba(Commons.Color.accent.r, Commons.Color.accent.g, Commons.Color.accent.b, 0.18))
-          border.color: Commons.Color.accent
-          border.width: 1
-
-          Text {
-            id: wakeLabel
-            anchors.centerIn: parent
-            textFormat: Text.PlainText
-            text: "Wake now"
-            font.family: Style.font.family
-            font.pixelSize: Style.font.caption
-            font.bold: true
-            color: wakeMouse.containsMouse ? Commons.Color.background : Commons.Color.accent
-          }
-
-          MouseArea {
-            id: wakeMouse
-            anchors.fill: parent
-            hoverEnabled: true
-            cursorShape: Qt.PointingHandCursor
-            onClicked: cardRoot.wakeRequested(cardRoot.notificationData ? cardRoot.notificationData.key : "")
-          }
-        }
-
-        // Direct Action Buttons (up to 2)
-        Repeater {
-          model: (!cardRoot.isSnoozed && cardRoot.cardActions && cardRoot.cardActions.direct) || []
-
-          Rectangle {
-            id: actBtn
-            property bool copied: false
-
-            Timer {
-              id: copyResetTimer
-              interval: 1200
-              repeat: false
-              onTriggered: actBtn.copied = false
-            }
-
-            height: Style.space(26)
-            implicitWidth: actLabel.implicitWidth + Style.space(20)
-            radius: Style.space(6)
-            scale: actMouse.pressed ? 0.95 : (actMouse.containsMouse ? 1.02 : 1.0)
-            Behavior on scale { NumberAnimation { duration: Style.duration(70); easing.type: Easing.OutQuad } }
-
-            color: actMouse.pressed
-              ? Qt.darker(Commons.Color.accent, 1.25)
-              : (actMouse.containsMouse ? Commons.Color.accent : Qt.rgba(Commons.Color.accent.r, Commons.Color.accent.g, Commons.Color.accent.b, 0.15))
-            border.color: Qt.rgba(Commons.Color.accent.r, Commons.Color.accent.g, Commons.Color.accent.b, 0.35)
-            border.width: 1
-
-            Behavior on color {
-              ColorAnimation { duration: Style.duration(70); easing.type: Easing.OutQuad }
-            }
-
-            Text {
-              id: actLabel
-              anchors.centerIn: parent
-              textFormat: Text.PlainText
-              text: actBtn.copied ? "Copied" : modelData.label
-              font.family: Style.font.family
-              font.pixelSize: Style.font.caption
-              font.bold: true
-              color: actMouse.containsMouse ? Commons.Color.background : Commons.Color.accent
-            }
-
-            MouseArea {
-              id: actMouse
-              anchors.fill: parent
-              hoverEnabled: true
-              cursorShape: Qt.PointingHandCursor
-              onClicked: {
-                if (modelData.kind === "code") {
-                  cardRoot.executeCodeCopy(String(modelData.value))
-                  actBtn.copied = true
-                  copyResetTimer.restart()
-                } else if (modelData.kind === "url") {
-                  cardRoot.executeUrlOpen(String(modelData.value))
-                } else if (modelData.kind === "app") {
-                  cardRoot.actionTriggered(cardRoot.notificationData ? cardRoot.notificationData.key : "", "default_open_app")
-                } else {
-                  cardRoot.actionTriggered(cardRoot.notificationData ? cardRoot.notificationData.key : "", String(modelData.id))
-                }
-              }
-            }
-          }
-        }
-
-        // More Actions Menu Button (if > 2 actions)
-        Rectangle {
-          id: moreBtn
-          z: 1000
-          visible: !cardRoot.isSnoozed && !!(cardRoot.cardActions && cardRoot.cardActions.more && cardRoot.cardActions.more.length > 0)
-          height: Style.space(26)
-          implicitWidth: moreLabel.implicitWidth + Style.space(16)
-          radius: Style.space(6)
-          scale: moreMouse.pressed ? 0.95 : (moreMouse.containsMouse ? 1.02 : 1.0)
-          Behavior on scale { NumberAnimation { duration: Style.duration(70); easing.type: Easing.OutQuad } }
-          color: moreMouse.pressed
-            ? Qt.rgba(foreground.r, foreground.g, foreground.b, 0.22)
-            : (moreMouse.containsMouse ? Qt.rgba(foreground.r, foreground.g, foreground.b, 0.14) : Qt.rgba(foreground.r, foreground.g, foreground.b, 0.08))
-          border.color: cardRoot.cardBorder
-          border.width: 1
-
-          Text {
-            id: moreLabel
-            anchors.centerIn: parent
-            textFormat: Text.PlainText
-            text: "More (" + (cardRoot.cardActions && cardRoot.cardActions.more ? cardRoot.cardActions.more.length : 0) + ")"
-            font.family: Style.font.family
-            font.pixelSize: Style.font.caption
-            font.bold: true
-            color: cardRoot.foreground
-          }
-
-          MouseArea {
-            id: moreMouse
-            anchors.fill: parent
-            hoverEnabled: true
-            cursorShape: Qt.PointingHandCursor
-            onClicked: cardRoot.openMore()
-          }
-
-          // More Actions Dropdown Menu
-          Rectangle {
-            id: morePopup
-            visible: false
-            z: 1000
-            width: Style.space(130)
-            height: moreCol.implicitHeight + Style.space(12)
-            radius: Math.max(8, Style.cornerRadius)
-            color: Commons.Color.popups.background
-            border.color: Commons.Color.popups.border
-            border.width: 1
-
-            Column {
-              id: moreCol
-              anchors.fill: parent
-              anchors.margins: Style.space(6)
-              spacing: Style.space(4)
-
-              Repeater {
-                model: (cardRoot.cardActions && cardRoot.cardActions.more) || []
-                Rectangle {
-                  width: parent.width
-                  height: Style.space(24)
-                  radius: Style.space(4)
-                  color: extraActMouse.containsMouse ? Qt.rgba(Commons.Color.accent.r, Commons.Color.accent.g, Commons.Color.accent.b, 0.2) : "transparent"
-
-                  Text {
-                    anchors.centerIn: parent
-                    textFormat: Text.PlainText
-                    text: modelData.label
-                    font.family: Style.font.family
-                    font.pixelSize: Style.font.caption
-                    font.bold: true
-                    color: extraActMouse.containsMouse ? Commons.Color.accent : cardRoot.foreground
-                  }
-
-                  MouseArea {
-                    id: extraActMouse
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: {
-                      morePopup.visible = false
-                      if (modelData.kind === "code") {
-                        cardRoot.executeCodeCopy(String(modelData.value))
-                      } else if (modelData.kind === "url") {
-                        cardRoot.executeUrlOpen(String(modelData.value))
-                      } else if (modelData.kind === "app") {
-                        cardRoot.actionTriggered(cardRoot.notificationData ? cardRoot.notificationData.key : "", "default_open_app")
-                      } else {
-                        cardRoot.actionTriggered(cardRoot.notificationData ? cardRoot.notificationData.key : "", String(modelData.id))
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          }
-        }
-
-        Item { Layout.fillWidth: true }
       }
 
       // ==================== APP GROUP COLLAPSE / EXPAND BADGE ====================
