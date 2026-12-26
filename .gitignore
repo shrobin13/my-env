@@ -6,4 +6,7 @@ tools/*/build/
 *.log
 *.bak
 tools/chgh/chgh
+config/chgh/profiles.json
+config/git/config
+shell/.XCompose.local
 .vscode/

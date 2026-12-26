@@ -1,0 +1,10 @@
+android-studio
+antigravity-ide
+beekeeper-studio-bin
+cloudflare-warp-bin
+freedownloadmanager-bin
+github-desktop-bin
+openbangla-keyboard-fcitx-git
+qimgv-gtk-bin
+telegram-desktop-bin
+zoom

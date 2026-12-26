@@ -1,0 +1,19 @@
+{
+  "autoVocabCaptureEnabled": false,
+  "cancelRecordingShortcut": "Escape",
+  "deviceSelectionCounts": {},
+  "keepMicrophoneReady": false,
+  "launchAtLogin": true,
+  "linux": {
+    "asrBackend": "auto",
+    "cleanupGpuLayers": 99,
+    "mousePushToTalkShortcut": "",
+    "vocabularyBackend": "auto"
+  },
+  "p2t": false,
+  "priorityInputDevices": {},
+  "pushToTalkShortcut": "",
+  "toggleRecordingShortcut": "Ctrl+Alt+Space",
+  "useDefaultInputDevice": true,
+  "userExcludedInputDevices": {}
+}

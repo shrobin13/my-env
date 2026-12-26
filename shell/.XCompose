@@ -1,0 +1,9 @@
+# Run omarchy-restart-xcompose to apply changes
+
+# Include fast emoji access
+include "/usr/share/omarchy/default/xcompose"
+
+# Include local personal identification shortcuts (untracked):
+#   <Multi_key> <space> <n> : "Your Name"
+#   <Multi_key> <space> <e> : "you@example.com"
+include "%H/.XCompose.local"

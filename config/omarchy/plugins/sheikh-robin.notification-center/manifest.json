@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "id": "sheikh-robin.notification-center",
+  "name": "Notification Center",
+  "version": "1.0.0",
+  "author": "Sheikh Robin",
+  "description": "SwayNC-inspired notification center and control panel with notification history, DND toggle, clear all, and quick settings.",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "Panel.qml"
+  },
+  "barWidget": {
+    "displayName": "Notification Center",
+    "description": "Notification history and control center panel",
+    "category": "Status",
+    "allowMultiple": false,
+    "defaultSection": "right"
+  }
+}

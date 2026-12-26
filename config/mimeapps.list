@@ -70,4 +70,3 @@ application/x-extension-xhtml=zen.desktop;
 application/x-extension-xht=zen.desktop;
 application/pdf=signed.desktop;chromium.desktop;org.gnome.Papers.desktop;
 image/jpeg=qimgv.desktop;omaview.desktop;
-x-scheme-handler/t3code=com.t3tools.T3Code.desktop;
